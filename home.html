@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Home</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+      <h2 id="welcomeName" style="margin: 0;">Welcome</h2>
+      <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <ul id="routeLinks" class="links-list"></ul>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "student").toLowerCase();
+
+    const routes = [
+      { href: "/calendar", label: "Calendar" },
+      { href: "/routine", label: "Routine" }
+    ];
+    if (role === "teacher") routes.push({ href: "/attendance", label: "Attendance" });
+    if (role === "admin") routes.push({ href: "/management", label: "Management" });
+    routes.push(
+      { href: "/notices", label: "Notices" },
+      { href: "/qna", label: "Q&A" },
+      { href: "/profile", label: "Profile" }
+    );
+
+    const listEl = document.getElementById("routeLinks");
+    for (const r of routes) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = r.href;
+      a.textContent = r.label;
+      li.appendChild(a);
+      listEl.appendChild(li);
+    }
+
+    async function loadWelcome() {
+      let name = `Reg #${payload.reg_no || ""}`;
+      try {
+        const res = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const u = await res.json();
+          name = u.full_name || name;
+        }
+      } catch {}
+      document.getElementById("welcomeName").textContent = `Welcome, ${name}`;
+    }
+
+    loadWelcome();
+  </script>
+</body>
+</html>

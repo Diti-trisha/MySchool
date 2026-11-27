@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q&A</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <h2 style="margin: 0;">Q&A</h2>
+      <a href="/home">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box" id="askPanel" style="display: none;">
+    <form id="askForm">
+      <div class="field">
+        <label for="qSubject">Subject</label>
+        <input type="text" id="qSubject" required />
+      </div>
+      <div class="field">
+        <label for="qText">Question</label>
+        <textarea id="qText" rows="2" required></textarea>
+      </div>
+      <button type="submit">Submit Question</button>
+    </form>
+    <div id="statusMsg"></div>
+  </div>
+
+  <div class="box">
+    <div id="qnaList">Loading...</div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "student").toLowerCase();
+    const canAnswer = role === "teacher" || role === "admin";
+    const statusEl = document.getElementById("statusMsg");
+
+    if (role === "student") {
+      document.getElementById("askPanel").style.display = "block";
+      document.getElementById("askForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        statusEl.style.color = "#111";
+        statusEl.textContent = "Submitting...";
+        const res = await fetch("/api/qna", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            subject: document.getElementById("qSubject").value.trim(),
+            question: document.getElementById("qText").value.trim()
+          })
+        });
+        if (!res.ok) {
+          statusEl.style.color = "red";
+          statusEl.textContent = await res.text();
+          return;
+        }
+        e.target.reset();
+        statusEl.textContent = "Submitted.";
+        loadQuestions();
+      });
+    }
+
+    async function loadQuestions() {
+      const res = await fetch("/api/qna", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const listEl = document.getElementById("qnaList");
+      if (!res.ok) {
+        listEl.textContent = await res.text();
+        return;
+      }
+      const items = (await res.json()) || [];
+      if (!items.length) {
+        listEl.textContent = "No questions.";
+        return;
+      }
+      listEl.innerHTML = items.map(q => `
+        <div class="card">
+          <div style="font-size: 0.85rem; color: #555;">
+            <strong>${q.subject}</strong> • ${q.student_name} (#${q.student_reg_no})
+          </div>
+          <div style="margin: 0.35rem 0; font-weight: bold;">Q: ${q.question}</div>
+          <div style="margin-top: 0.35rem; color: ${q.answer ? "#111" : "#666"};">
+            <strong>A:</strong> ${q.answer || "Pending"}
+          </div>
+          ${canAnswer ? `
+            <div style="margin-top: 0.5rem; display: flex; gap: 0.4rem;">
+              <input type="text" id="ans-${q.id}" value="${q.answer.replace(/"/g, "&quot;")}" style="flex: 1;" />
+              <button type="button" onclick="submitAnswer(${q.id})">Save Reply</button>
+            </div>
+          ` : ""}
+        </div>
+      `).join("");
+    }
+
+    window.submitAnswer = async (id) => {
+      const answer = document.getElementById(`ans-${id}`).value.trim();
+      if (!answer) return;
+      const res = await fetch("/api/qna", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ id, answer })
+      });
+      if (res.ok) {
+        loadQuestions();
+      }
+    };
+
+    loadQuestions();
+  </script>
+</body>
+</html>

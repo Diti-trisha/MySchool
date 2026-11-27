@@ -5,6 +5,16 @@ import (
 	"net/http"
 )
 
+// disable browser caching for html files
+func serveHTML(filename string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
+		http.ServeFile(w, r, filename)
+	}
+}
+
 func main() {
 	// connect to database
 	if err := ConnectDB(); err != nil {
@@ -22,30 +32,45 @@ func main() {
 	authHandler := NewAuthHandler(userRepo)
 	calendarHandler := NewCalendarHandler(DB)
 	attendanceHandler := NewAttendanceHandler(DB)
+	routineHandler := NewRoutineHandler(DB)
 	qnaHandler := NewQnaHandler(DB, userRepo)
 
-	// frontend pages
-	http.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "login.html")
-	})
-	http.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "register.html")
-	})
-	http.HandleFunc("/calendar", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "calendar.html")
-	})
-	http.HandleFunc("/attendance", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "attendance.html")
-	})
-	http.HandleFunc("/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "dashboard.html")
+	// serve css
+	http.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		http.ServeFile(w, r, "style.css")
 	})
 
-	// auth and core feature endpoints
+	// auth pages
+	http.HandleFunc("/login", serveHTML("login.html"))
+	http.HandleFunc("/register", serveHTML("register.html"))
+
+	// feature pages
+	http.HandleFunc("/home", serveHTML("home.html"))
+	http.HandleFunc("/calendar", serveHTML("calendar.html"))
+	http.HandleFunc("/attendance", serveHTML("attendance.html"))
+	http.HandleFunc("/routine", serveHTML("routine.html"))
+	http.HandleFunc("/profile", serveHTML("profile.html"))
+	http.HandleFunc("/management", serveHTML("management.html"))
+	http.HandleFunc("/notices", serveHTML("notices.html"))
+	http.HandleFunc("/qna", serveHTML("qna.html"))
+
+	// auth endpoints
 	http.HandleFunc("/api/register", authHandler.Register)
 	http.HandleFunc("/api/login", authHandler.Login)
-	http.HandleFunc("/api/calendar", JWTMiddleware(calendarHandler.GetMonth))
-	http.HandleFunc("/api/calendar/day", JWTMiddleware(calendarHandler.SetDay))
+
+	// feature api endpoints
+	http.HandleFunc("/api/calendar", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			calendarHandler.GetMonth(w, r)
+		case http.MethodPut:
+			calendarHandler.SetDay(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
 	http.HandleFunc("/api/attendance", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -56,8 +81,25 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))
+
+	http.HandleFunc("/api/routine", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			routineHandler.GetRoutine(w, r)
+		case http.MethodPost:
+			routineHandler.CreateSlot(w, r)
+		case http.MethodPut:
+			routineHandler.UpdateSlot(w, r)
+		case http.MethodDelete:
+			routineHandler.DeleteSlot(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
 	http.HandleFunc("/api/profile", JWTMiddleware(qnaHandler.GetProfile))
-	http.HandleFunc("/api/admin/users", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+
+	http.HandleFunc("/api/management", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
 			qnaHandler.GetUsers(w, r)
@@ -67,6 +109,18 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))
+
+	http.HandleFunc("/api/notices", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			qnaHandler.ListNotices(w, r)
+		case http.MethodPost:
+			qnaHandler.CreateNotice(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
 	http.HandleFunc("/api/qna", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -75,16 +129,6 @@ func main() {
 			qnaHandler.AskQuestion(w, r)
 		case http.MethodPut:
 			qnaHandler.AnswerQuestion(w, r)
-		default:
-			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		}
-	}))
-	http.HandleFunc("/api/notices", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			qnaHandler.ListNotices(w, r)
-		case http.MethodPost:
-			qnaHandler.CreateNotice(w, r)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

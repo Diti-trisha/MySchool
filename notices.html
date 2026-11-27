@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notices</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <h2 style="margin: 0;">Notices</h2>
+      <a href="/home">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box" id="postPanel" style="display: none;">
+    <h3 style="margin-top: 0;">Post Notice</h3>
+    <form id="noticeForm">
+      <div class="field">
+        <label for="nDept">Department</label>
+        <input type="text" id="nDept" required />
+      </div>
+      <div class="field">
+        <label for="nTitle">Title</label>
+        <input type="text" id="nTitle" required />
+      </div>
+      <div class="field">
+        <label for="nMessage">Message</label>
+        <textarea id="nMessage" rows="2" required></textarea>
+      </div>
+      <button type="submit">Post Notice</button>
+    </form>
+    <div id="statusMsg"></div>
+  </div>
+
+  <div class="box">
+    <div id="noticesList">Loading...</div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "student").toLowerCase();
+    const canPost = role === "teacher" || role === "admin";
+    const statusEl = document.getElementById("statusMsg");
+
+    if (canPost) {
+      document.getElementById("postPanel").style.display = "block";
+      document.getElementById("noticeForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        statusEl.style.color = "#111";
+        statusEl.textContent = "Posting...";
+        const res = await fetch("/api/notices", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            dept: document.getElementById("nDept").value.trim(),
+            title: document.getElementById("nTitle").value.trim(),
+            message: document.getElementById("nMessage").value.trim()
+          })
+        });
+        if (!res.ok) {
+          statusEl.style.color = "red";
+          statusEl.textContent = await res.text();
+          return;
+        }
+        e.target.reset();
+        statusEl.textContent = "Posted.";
+        loadNotices();
+      });
+    }
+
+    async function loadNotices() {
+      const res = await fetch("/api/notices", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const listEl = document.getElementById("noticesList");
+      if (!res.ok) {
+        listEl.textContent = await res.text();
+        return;
+      }
+      const items = (await res.json()) || [];
+      if (!items.length) {
+        listEl.textContent = "No notices.";
+        return;
+      }
+      listEl.innerHTML = items.map(n => `
+        <div class="card">
+          <div style="font-size: 0.85rem; color: #555;">
+            <strong>${n.dept}</strong> • #${n.posted_by}
+          </div>
+          <div style="font-weight: bold; margin: 0.25rem 0;">${n.title}</div>
+          <div>${n.message}</div>
+        </div>
+      `).join("");
+    }
+
+    loadNotices();
+  </script>
+</body>
+</html>

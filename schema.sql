@@ -40,3 +40,14 @@ CREATE TABLE IF NOT EXISTS teacher_notices (
     posted_by INT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS routine_slots (
+    id SERIAL PRIMARY KEY,
+    slot_order INT NOT NULL DEFAULT 1,
+    slot_type VARCHAR(20) NOT NULL CHECK (slot_type IN ('class', 'break')),
+    start_time VARCHAR(10) NOT NULL,
+    end_time VARCHAR(10) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    teacher VARCHAR(100) NOT NULL DEFAULT '',
+    classroom VARCHAR(60) NOT NULL DEFAULT ''
+);

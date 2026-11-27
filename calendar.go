@@ -106,7 +106,7 @@ func (h *CalendarHandler) GetMonth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// put /api/calendar/day
+// update day type
 func (h *CalendarHandler) SetDay(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -139,13 +139,15 @@ func (h *CalendarHandler) SetDay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	isWeekend := parsedDate.Weekday() == time.Friday || parsedDate.Weekday() == time.Saturday
+
 	if req.Type == DayRegular {
 		req.DayDescription = ""
-	} else if req.DayDescription == "" {
+	} else if req.DayDescription == "" && !(req.Type == DayHoliday && isWeekend) {
 		http.Error(w, "Description is required for holidays and events", http.StatusBadRequest)
 		return
 	}
-
+	
 	query := `
 		INSERT INTO calendar_days (calendar_date, day_type, day_description)
 		VALUES ($1, $2, $3)

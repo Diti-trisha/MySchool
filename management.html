@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Management</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <h2 style="margin: 0;">Management</h2>
+      <a href="/home">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div id="deniedBox" class="denied" style="display: none;">
+    Access denied.
+  </div>
+
+  <div id="managePanel" class="box" style="display: none;">
+    <table>
+      <thead>
+        <tr>
+          <th>Reg No</th>
+          <th>Full Name</th>
+          <th>Email</th>
+          <th>Department</th>
+          <th>Role</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="usersBody"></tbody>
+    </table>
+    <div id="statusMsg"></div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const isAdmin = (payload.role || "").toLowerCase() === "admin";
+    const statusEl = document.getElementById("statusMsg");
+
+    if (!isAdmin) {
+      document.getElementById("deniedBox").style.display = "block";
+    } else {
+      document.getElementById("managePanel").style.display = "block";
+      loadUsers();
+    }
+
+    async function loadUsers() {
+      const res = await fetch("/api/management", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
+        return;
+      }
+      const users = (await res.json()) || [];
+      document.getElementById("usersBody").innerHTML = users.map(u => `
+        <tr>
+          <td>${u.reg_no}</td>
+          <td>${u.full_name}</td>
+          <td>${u.email}</td>
+          <td>${u.dept}</td>
+          <td>
+            <select id="role-${u.reg_no}">
+              <option value="student" ${u.role === "student" ? "selected" : ""}>student</option>
+              <option value="teacher" ${u.role === "teacher" ? "selected" : ""}>teacher</option>
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+            </select>
+          </td>
+          <td><button type="button" onclick="updateRole(${u.reg_no})">Save</button></td>
+        </tr>
+      `).join("");
+    }
+
+    window.updateRole = async (regNo) => {
+      const newRole = document.getElementById(`role-${regNo}`).value;
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Saving...";
+      const r = await fetch("/api/management", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ reg_no: regNo, role: newRole })
+      });
+      if (!r.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await r.text();
+        return;
+      }
+      statusEl.textContent = `Updated #${regNo} role to ${newRole}.`;
+    };
+  </script>
+</body>
+</html>

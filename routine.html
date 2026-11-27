@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Routine</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <h2 style="margin: 0;">Routine</h2>
+      <a href="/home">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box" id="adminPanel" style="display: none;">
+    <h3 style="margin-top: 0; margin-bottom: 0.6rem;">Manage Routine</h3>
+    <form id="routineForm">
+      <input type="hidden" id="slotId" />
+      <div class="form-grid">
+        <div>
+          <label for="slotOrder">Order</label>
+          <input type="number" id="slotOrder" min="1" step="1" value="1" required />
+        </div>
+        <div>
+          <label for="slotType">Type</label>
+          <select id="slotType">
+            <option value="class">class</option>
+            <option value="break">break</option>
+          </select>
+        </div>
+        <div>
+          <label for="startTime">Start Time</label>
+          <input type="text" id="startTime" required />
+        </div>
+        <div>
+          <label for="endTime">End Time</label>
+          <input type="text" id="endTime" required />
+        </div>
+        <div>
+          <label for="slotTitle">Title</label>
+          <input type="text" id="slotTitle" required />
+        </div>
+        <div>
+          <label for="slotTeacher">Teacher</label>
+          <input type="text" id="slotTeacher" />
+        </div>
+        <div>
+          <label for="slotRoom">Classroom</label>
+          <input type="text" id="slotRoom" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="saveSlotBtn">Add Slot</button>
+        <button type="button" id="cancelEditBtn" class="secondary-btn" style="display: none;">Cancel Edit</button>
+      </div>
+    </form>
+    <div id="adminStatus" class="status"></div>
+  </div>
+
+  <div class="box">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Time</th>
+          <th>Type</th>
+          <th>Class / Break</th>
+          <th>Teacher</th>
+          <th>Classroom</th>
+          <th id="actionsHeader" style="display: none;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="routineBody"></tbody>
+    </table>
+    <div id="statusMsg"></div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const isAdmin = (payload.role || "").toLowerCase() === "admin";
+
+    if (isAdmin) {
+      document.getElementById("adminPanel").style.display = "block";
+      document.getElementById("actionsHeader").style.display = "table-cell";
+    }
+
+    let allSlots = [];
+
+    const routineBodyEl = document.getElementById("routineBody");
+    const statusMsgEl = document.getElementById("statusMsg");
+    const adminStatusEl = document.getElementById("adminStatus");
+
+    const slotIdEl = document.getElementById("slotId");
+    const slotOrderEl = document.getElementById("slotOrder");
+    const slotTypeEl = document.getElementById("slotType");
+    const startTimeEl = document.getElementById("startTime");
+    const endTimeEl = document.getElementById("endTime");
+    const slotTitleEl = document.getElementById("slotTitle");
+    const slotTeacherEl = document.getElementById("slotTeacher");
+    const slotRoomEl = document.getElementById("slotRoom");
+    const saveSlotBtn = document.getElementById("saveSlotBtn");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+
+    function syncTypeFields() {
+      const isBreak = slotTypeEl.value === "break";
+      slotTeacherEl.disabled = isBreak;
+      slotRoomEl.disabled = isBreak;
+      if (isBreak) {
+        slotTeacherEl.value = "";
+        slotRoomEl.value = "";
+      }
+    }
+    slotTypeEl.addEventListener("change", syncTypeFields);
+
+    function resetForm() {
+      slotIdEl.value = "";
+      slotOrderEl.value = String(allSlots.length + 1);
+      slotTypeEl.value = "class";
+      startTimeEl.value = "";
+      endTimeEl.value = "";
+      slotTitleEl.value = "";
+      slotTeacherEl.value = "";
+      slotRoomEl.value = "";
+      saveSlotBtn.textContent = "Add Slot";
+      cancelEditBtn.style.display = "none";
+      syncTypeFields();
+    }
+
+    cancelEditBtn.addEventListener("click", resetForm);
+
+    window.startEditSlot = (id) => {
+      const slot = allSlots.find((s) => s.id === id);
+      if (!slot) return;
+      slotIdEl.value = String(slot.id);
+      slotOrderEl.value = String(slot.slot_order);
+      slotTypeEl.value = slot.slot_type;
+      syncTypeFields();
+      startTimeEl.value = slot.start_time;
+      endTimeEl.value = slot.end_time;
+      slotTitleEl.value = slot.title;
+      slotTeacherEl.value = slot.teacher || "";
+      slotRoomEl.value = slot.classroom || "";
+      saveSlotBtn.textContent = "Update Slot";
+      cancelEditBtn.style.display = "inline-block";
+      document.getElementById("adminPanel").scrollIntoView({ behavior: "smooth" });
+    };
+
+    window.deleteSlot = async (id) => {
+      adminStatusEl.style.color = "#111";
+      adminStatusEl.textContent = "Deleting...";
+      const res = await fetch(`/api/routine?id=${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        adminStatusEl.style.color = "red";
+        adminStatusEl.textContent = await res.text();
+        return;
+      }
+      if (slotIdEl.value === String(id)) {
+        resetForm();
+      }
+      adminStatusEl.textContent = "Slot deleted.";
+      await loadRoutine();
+    };
+
+    function renderRoutineTable() {
+      const colSpan = isAdmin ? 7 : 6;
+
+      if (!allSlots.length) {
+        routineBodyEl.innerHTML = `<tr><td colspan="${colSpan}">No slots.</td></tr>`;
+        return;
+      }
+
+      routineBodyEl.innerHTML = allSlots.map((slot) => {
+        const isBreak = slot.slot_type === "break";
+        const pillClass = isBreak ? "pill pill-break" : "pill pill-class";
+        const teacherText = isBreak ? "-" : (slot.teacher || "-");
+        const roomText = isBreak ? "-" : (slot.classroom || "-");
+
+        return `
+          <tr class="${isBreak ? "break-row" : ""}">
+            <td>${slot.slot_order}</td>
+            <td>${slot.start_time} - ${slot.end_time}</td>
+            <td><span class="${pillClass}">${slot.slot_type}</span></td>
+            <td><strong>${slot.title}</strong></td>
+            <td>${teacherText}</td>
+            <td>${roomText}</td>
+            ${isAdmin ? `
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="secondary-btn" onclick="startEditSlot(${slot.id})">Edit</button>
+                  <button type="button" class="danger-btn" onclick="deleteSlot(${slot.id})">Delete</button>
+                </div>
+              </td>
+            ` : ""}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadRoutine() {
+      statusMsgEl.style.color = "#111";
+      statusMsgEl.textContent = "Loading...";
+      try {
+        const res = await fetch("/api/routine", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          statusMsgEl.style.color = "red";
+          statusMsgEl.textContent = await res.text();
+          return;
+        }
+        const data = await res.json();
+        allSlots = data.slots || [];
+        statusMsgEl.textContent = "";
+        if (!slotIdEl.value) {
+          slotOrderEl.value = String(allSlots.length + 1);
+        }
+        renderRoutineTable();
+      } catch {
+        statusMsgEl.style.color = "red";
+        statusMsgEl.textContent = "Could not load routine.";
+      }
+    }
+
+    document.getElementById("routineForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      adminStatusEl.style.color = "#111";
+      adminStatusEl.textContent = "Saving...";
+
+      const editingId = Number(slotIdEl.value || 0);
+      const payloadBody = {
+        id: editingId,
+        slot_order: Number(slotOrderEl.value),
+        slot_type: slotTypeEl.value,
+        start_time: startTimeEl.value.trim(),
+        end_time: endTimeEl.value.trim(),
+        title: slotTitleEl.value.trim(),
+        teacher: slotTeacherEl.value.trim(),
+        classroom: slotRoomEl.value.trim()
+      };
+
+      const res = await fetch("/api/routine", {
+        method: editingId ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(payloadBody)
+      });
+
+      if (!res.ok) {
+        adminStatusEl.style.color = "red";
+        adminStatusEl.textContent = await res.text();
+        return;
+      }
+
+      adminStatusEl.textContent = editingId ? "Updated." : "Added.";
+      resetForm();
+      await loadRoutine();
+    });
+
+    syncTypeFields();
+    loadRoutine();
+  </script>
+</body>
+</html>

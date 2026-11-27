@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 1rem;">
+      <h2 style="margin: 0;">Profile</h2>
+      <a href="/home">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box" id="profileBox">Loading...</div>
+  <div id="statusMsg"></div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    async function loadProfile() {
+      const boxEl = document.getElementById("profileBox");
+      const statusEl = document.getElementById("statusMsg");
+      try {
+        const res = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          boxEl.textContent = "Failed to load profile.";
+          statusEl.style.color = "red";
+          statusEl.textContent = await res.text();
+          return;
+        }
+        const u = await res.json();
+        boxEl.innerHTML = `
+          <div class="row"><strong>Reg No</strong><span>${u.reg_no}</span></div>
+          <div class="row"><strong>Full Name</strong><span>${u.full_name}</span></div>
+          <div class="row"><strong>Email</strong><span>${u.email}</span></div>
+          <div class="row"><strong>Department</strong><span>${u.dept}</span></div>
+          <div class="row"><strong>Phone</strong><span>${u.phone_no || "-"}</span></div>
+          <div class="row"><strong>Role</strong><span>${u.role}</span></div>
+        `;
+      } catch {
+        boxEl.textContent = "Could not load profile.";
+      }
+    }
+
+    loadProfile();
+  </script>
+</body>
+</html>

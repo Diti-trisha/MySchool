@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; background: #f5f5f5; color: #111; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap; }
+    .header h2 { margin: 0; }
+    .nav-links { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .header a { color: blue; text-decoration: none; font-size: 0.9rem; }
+    .badge { font-size: 0.8rem; padding: 0.2rem 0.55rem; border-radius: 4px; background: #fff; border: 1px solid #ccc; text-transform: uppercase; }
+    button { padding: 0.45rem 0.8rem; background: blue; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-family: inherit; }
+    button.secondary-btn { background: #fff; color: #111; border: 1px solid #ccc; }
+    input, select, textarea { padding: 0.45rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; background: #fff; color: #111; }
+    .tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .tabs button { background: #fff; color: #111; border: 1px solid #ccc; }
+    .tabs button.active { background: blue; color: #fff; border-color: blue; }
+    .box { background: #fff; border: 1px solid #ccc; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
+    .card { border: 1px solid #ccc; border-radius: 4px; padding: 0.75rem; margin-bottom: 0.6rem; background: #fafafa; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
+    th, td { border: 1px solid #ccc; padding: 0.45rem 0.6rem; text-align: left; }
+    th { background: #fafafa; }
+    .row { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
+    .row:last-child { border-bottom: none; }
+    .field { margin-bottom: 0.75rem; }
+    label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
+    #statusMsg, .status { margin-top: 0.6rem; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <!-- top navigation bar visible across pages -->
+  <div class="header">
+    <div style="display: flex; align-items: center; gap: 0.6rem;">
+      <h2 id="dashTitle">Dashboard</h2>
+      <span id="roleBadge" class="badge"></span>
+    </div>
+    <div class="nav-links">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+      <a href="/attendance">Attendance</a>
+      <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+    </div>
+  </div>
+
+  <div id="tabsBar" class="tabs"></div>
+  <div id="moduleContainer">Loading...</div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    // clear session token and return to login page
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    // decode jwt payload to read user identity and role
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "student").toLowerCase();
+
+    document.getElementById("roleBadge").textContent = role;
+    document.getElementById("dashTitle").textContent =
+      role === "admin" ? "Admin Dashboard" :
+      role === "teacher" ? "Teacher Dashboard" : "Student Dashboard";
+
+    // welcome is the default landing tab; add future feature modules here
+    const ROLE_MODULES = {
+      student: [
+        { id: "welcome", label: "Welcome" },
+        { id: "profile", label: "My Profile" },
+        { id: "notices", label: "Teacher Notices" },
+        { id: "qna", label: "Ask Teacher (Q&A)" }
+      ],
+      teacher: [
+        { id: "welcome", label: "Welcome" },
+        { id: "profile", label: "My Profile" },
+        { id: "notices", label: "Teacher Notices" },
+        { id: "qna", label: "Student Q&A" }
+      ],
+      admin: [
+        { id: "welcome", label: "Welcome" },
+        { id: "profile", label: "My Profile" },
+        { id: "users", label: "User & Role Management" },
+        { id: "notices", label: "Teacher Notices" },
+        { id: "qna", label: "Q&A Oversight" }
+      ]
+    };
+
+    const MODULE_RENDERERS = {
+      welcome: renderWelcomeModule,
+      profile: renderProfileModule,
+      notices: renderNoticesModule,
+      qna: renderQnAModule,
+      users: renderUsersModule
+    };
+
+    const modules = ROLE_MODULES[role] || ROLE_MODULES.student;
+    const tabsBar = document.getElementById("tabsBar");
+    const container = document.getElementById("moduleContainer");
+
+    // switch active dashboard tab and render module
+    function selectModule(mod) {
+      [...tabsBar.querySelectorAll("button")].forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.id === mod.id);
+      });
+      container.innerHTML = `<div class="box">Loading ${mod.label}...</div>`;
+      MODULE_RENDERERS[mod.id](container);
+    }
+
+    modules.forEach((mod, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.id = mod.id;
+      btn.textContent = mod.label;
+      if (idx === 0) btn.classList.add("active");
+      btn.addEventListener("click", () => selectModule(mod));
+      tabsBar.appendChild(btn);
+    });
+
+    // open welcome landing page by default
+    selectModule(modules[0]);
+
+    // render default welcoming landing overview
+    async function renderWelcomeModule(el) {
+      let name = `Reg #${payload.reg_no || ""}`;
+      let dept = "";
+
+      try {
+        const res = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const u = await res.json();
+          name = u.full_name || name;
+          dept = u.dept ? ` (${u.dept})` : "";
+        }
+      } catch {
+        // fallback to token values if profile fetch fails
+      }
+
+      el.innerHTML = `
+        <div class="box">
+          <h3 style="margin-top: 0;">Welcome, ${name}${dept}</h3>
+          <p style="margin: 0.4rem 0 1rem; color: #444;">
+            You are signed in as <strong>${role}</strong>. Use the top navigation links to open Calendar or Attendance, or pick a dashboard module above.
+          </p>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" onclick="window.location.href='/calendar'">Open Calendar</button>
+            <button type="button" class="secondary-btn" onclick="window.location.href='/attendance'">Open Attendance</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // render logged-in user profile details
+    async function renderProfileModule(el) {
+      const res = await fetch("/api/profile", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        el.innerHTML = `<div class="box">Failed to load profile.</div>`;
+        return;
+      }
+      const u = await res.json();
+      el.innerHTML = `
+        <div class="box">
+          <h3 style="margin-top: 0;">My Profile</h3>
+          <div class="row"><strong>Reg No</strong><span>${u.reg_no}</span></div>
+          <div class="row"><strong>Full Name</strong><span>${u.full_name}</span></div>
+          <div class="row"><strong>Email</strong><span>${u.email}</span></div>
+          <div class="row"><strong>Department</strong><span>${u.dept}</span></div>
+          <div class="row"><strong>Phone</strong><span>${u.phone_no || "-"}</span></div>
+          <div class="row"><strong>Role</strong><span>${u.role}</span></div>
+        </div>
+      `;
+    }
+
+    // render teacher notices feed and notice form for teachers/admins
+    async function renderNoticesModule(el) {
+      const canPost = role === "teacher" || role === "admin";
+      el.innerHTML = `
+        ${canPost ? `
+          <div class="box">
+            <h3 style="margin-top: 0;">Post Teacher Notice</h3>
+            <form id="noticeForm">
+              <div class="field">
+                <label for="nDept">Department</label>
+                <input type="text" id="nDept" placeholder="e.g. CSE" required />
+              </div>
+              <div class="field">
+                <label for="nTitle">Notice Title</label>
+                <input type="text" id="nTitle" placeholder="Notice title" required />
+              </div>
+              <div class="field">
+                <label for="nMessage">Message</label>
+                <textarea id="nMessage" rows="2" style="width: 100%;" placeholder="Write notice for students..." required></textarea>
+              </div>
+              <button type="submit">Post Notice</button>
+              <div id="nStatus" class="status"></div>
+            </form>
+          </div>
+        ` : ""}
+        <div class="box">
+          <h3 style="margin-top: 0;">Teacher Notices</h3>
+          <div id="noticesList">Loading...</div>
+        </div>
+      `;
+
+      if (canPost) {
+        document.getElementById("noticeForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const statusEl = document.getElementById("nStatus");
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Posting...";
+          const res = await fetch("/api/notices", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              dept: document.getElementById("nDept").value.trim(),
+              title: document.getElementById("nTitle").value.trim(),
+              message: document.getElementById("nMessage").value.trim()
+            })
+          });
+          if (!res.ok) {
+            statusEl.style.color = "red";
+            statusEl.textContent = await res.text();
+            return;
+          }
+          e.target.reset();
+          statusEl.textContent = "Notice posted.";
+          loadNotices();
+        });
+      }
+
+      async function loadNotices() {
+        const res = await fetch("/api/notices", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const listEl = document.getElementById("noticesList");
+        if (!res.ok) {
+          listEl.textContent = await res.text();
+          return;
+        }
+        const items = (await res.json()) || [];
+        if (!items.length) {
+          listEl.textContent = "No teacher notices posted yet.";
+          return;
+        }
+        listEl.innerHTML = items.map(n => `
+          <div class="card">
+            <div style="font-size: 0.85rem; color: #555;">
+              <strong>${n.dept}</strong> • Posted by #${n.posted_by}
+            </div>
+            <div style="font-weight: bold; margin: 0.25rem 0;">${n.title}</div>
+            <div>${n.message}</div>
+          </div>
+        `).join("");
+      }
+
+      loadNotices();
+    }
+
+    // render student q&a form and question/answer list
+    async function renderQnAModule(el) {
+      const canAnswer = role === "teacher" || role === "admin";
+      el.innerHTML = `
+        ${role === "student" ? `
+          <div class="box">
+            <h3 style="margin-top: 0;">Ask a Question to Teacher</h3>
+            <form id="askForm">
+              <div class="field">
+                <label for="qSubject">Subject</label>
+                <input type="text" id="qSubject" placeholder="e.g. Complex Analysis" required />
+              </div>
+              <div class="field">
+                <label for="qText">Question</label>
+                <textarea id="qText" rows="2" style="width: 100%;" placeholder="Write your question..." required></textarea>
+              </div>
+              <button type="submit">Submit Question</button>
+              <div id="qStatus" class="status"></div>
+            </form>
+          </div>
+        ` : ""}
+        <div class="box">
+          <h3 style="margin-top: 0;">${role === "student" ? "My Questions & Teacher Replies" : "Student Questions"}</h3>
+          <div id="qnaList">Loading...</div>
+        </div>
+      `;
+
+      if (role === "student") {
+        document.getElementById("askForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const statusEl = document.getElementById("qStatus");
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Submitting...";
+          const res = await fetch("/api/qna", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              subject: document.getElementById("qSubject").value.trim(),
+              question: document.getElementById("qText").value.trim()
+            })
+          });
+          if (!res.ok) {
+            statusEl.style.color = "red";
+            statusEl.textContent = await res.text();
+            return;
+          }
+          e.target.reset();
+          statusEl.textContent = "Question sent to teacher.";
+          loadQuestions();
+        });
+      }
+
+      async function loadQuestions() {
+        const res = await fetch("/api/qna", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const listEl = document.getElementById("qnaList");
+        if (!res.ok) {
+          listEl.textContent = await res.text();
+          return;
+        }
+        const items = (await res.json()) || [];
+        if (!items.length) {
+          listEl.textContent = "No questions yet.";
+          return;
+        }
+        listEl.innerHTML = items.map(q => `
+          <div class="card">
+            <div style="font-size: 0.85rem; color: #555;">
+              <strong>${q.subject}</strong> • Asked by ${q.student_name} (#${q.student_reg_no})
+            </div>
+            <div style="margin: 0.35rem 0; font-weight: bold;">Q: ${q.question}</div>
+            <div style="margin-top: 0.35rem; color: ${q.answer ? "#111" : "#666"};">
+              <strong>A:</strong> ${q.answer || "Pending teacher response"}
+            </div>
+            ${canAnswer ? `
+              <div style="margin-top: 0.5rem; display: flex; gap: 0.4rem;">
+                <input type="text" id="ans-${q.id}" value="${q.answer.replace(/"/g, "&quot;")}" placeholder="Write answer..." style="flex: 1;" />
+                <button type="button" onclick="submitAnswer(${q.id})">Save Reply</button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("");
+      }
+
+      window.submitAnswer = async (id) => {
+        const answer = document.getElementById(`ans-${id}`).value.trim();
+        if (!answer) return;
+        const res = await fetch("/api/qna", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ id, answer })
+        });
+        if (res.ok) {
+          loadQuestions();
+        }
+      };
+
+      loadQuestions();
+    }
+
+    // render admin user accounts and role selector
+    async function renderUsersModule(el) {
+      el.innerHTML = `
+        <div class="box">
+          <h3 style="margin-top: 0;">User Accounts & Role Management</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Reg No</th>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Role</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+          <div id="userStatus" class="status"></div>
+        </div>
+      `;
+
+      const res = await fetch("/api/admin/users", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        document.getElementById("userStatus").textContent = await res.text();
+        return;
+      }
+      const users = (await res.json()) || [];
+      document.getElementById("usersBody").innerHTML = users.map(u => `
+        <tr>
+          <td>${u.reg_no}</td>
+          <td>${u.full_name}</td>
+          <td>${u.email}</td>
+          <td>${u.dept}</td>
+          <td>
+            <select id="role-${u.reg_no}">
+              <option value="student" ${u.role === "student" ? "selected" : ""}>student</option>
+              <option value="teacher" ${u.role === "teacher" ? "selected" : ""}>teacher</option>
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+            </select>
+          </td>
+          <td><button type="button" onclick="updateRole(${u.reg_no})">Save</button></td>
+        </tr>
+      `).join("");
+
+      window.updateRole = async (regNo) => {
+        const newRole = document.getElementById(`role-${regNo}`).value;
+        const statusEl = document.getElementById("userStatus");
+        const r = await fetch("/api/admin/users", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ reg_no: regNo, role: newRole })
+        });
+        statusEl.textContent = r.ok ? `Updated #${regNo} role to ${newRole}.` : await res.text();
+      };
+    }
+  </script>
+</body>
+</html>

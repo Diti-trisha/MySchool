@@ -1,15 +1,8 @@
 to do:
-    -> report problem
-        -> anonymous reporting
     -> routine
     -> canteen browser
-    -> canteen subscription
     -> classroom availablity
-    -> online platform
-    -> My Profile
-    -> Admin Dashboard
-    -> Teachers room
-    -> Notifications
+    -> notifications
 
 doing:
 
@@ -20,17 +13,13 @@ done:
         -> jwt
         -> database
     -> attendence
+    -> admin dashboard
+    -> teachers dashboard
+    -> student dashboard
 
 
-for calender:
-    -> main.go
-        -> schema.sql
-            -> user.go
-                -> calendar.go
-                    -> calendar.html
 
-
-to clere table in db: 
+to clear table in db: 
     DROP TABLE IF EXISTS users, calendar_days CASCADE;
 
 

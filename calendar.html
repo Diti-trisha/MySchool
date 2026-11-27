@@ -3,241 +3,358 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Attendance Sheet</title>
+  <title>Yearly Academic Calendar</title>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; background: #f5f5f5; color: #111; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .header-actions { display: flex; gap: 0.4rem; }
-    .header button { padding: 0.4rem 0.8rem; background: #fff; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
-    .panel { width: 100%; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 1rem; }
-    table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { border: 1px solid #ccc; padding: 0.4rem 0.5rem; text-align: center; white-space: nowrap; }
-    th { background: #fafafa; line-height: 1.25; }
-    th.reg-col, td.reg-col { text-align: left; }
-    th.name-col, td.name-col { text-align: left; }
-    th.summary-col, td.summary-col { font-weight: bold; background: #fafafa; }
-    th.today-col { background: #e8f0fe; border-bottom: 2px solid blue; }
-    td.today-col { background: #f4f8ff; }
-    td.past-col { background: #f2f2f2; }
-    input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
-    input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.55; accent-color: #666; }
-    .status { margin-top: 0.6rem; font-size: 0.85rem; min-height: 1.2em; }
-    .denied { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 1rem; color: #900; }
+    body { font-family: sans-serif; max-width: 1120px; margin: 2rem auto; padding: 0 1rem; background: #f5f5f5; color: #111; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap; }
+    .header h2 { margin: 0; }
+    .nav-links { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .header a { color: blue; text-decoration: none; font-size: 0.9rem; }
+    button { padding: 0.45rem 0.8rem; background: blue; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-family: inherit; }
+    button.secondary-btn { background: #fff; color: #111; border: 1px solid #ccc; }
+    input, select { padding: 0.45rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; background: #fff; color: #111; }
+
+    .subbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap; }
+    .year-controls { display: flex; align-items: center; gap: 0.5rem; }
+    .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0.5rem 0.8rem; }
+    .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+    .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #ccc; }
+    .swatch-regular { background: #fff; }
+    .swatch-holiday { background: #fde8e8; border-color: #e06c6c; }
+    .swatch-event { background: #e6f4ea; border-color: #4caf50; }
+
+    .box { background: #fff; border: 1px solid #ccc; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end; }
+    label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
+    .admin-grid input, .admin-grid select { width: 100%; }
+
+    .months-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; }
+    .month-card { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0.75rem; }
+    .month-title { font-weight: bold; text-align: center; margin-bottom: 0.5rem; font-size: 1rem; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: 1px solid #ccc; height: 54px; vertical-align: top; padding: 0.2rem; position: relative; font-size: 0.75rem; }
+    th { height: auto; padding: 0.3rem 0.1rem; text-align: center; background: #fafafa; font-size: 0.75rem; }
+    .day-num { font-weight: bold; font-size: 0.75rem; }
+    .day-desc { position: absolute; bottom: 2px; right: 3px; left: 3px; font-size: 0.65rem; line-height: 1.1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    td.empty-cell { background: #fafafa; }
+    td.day-regular { background: #fff; }
+    td.day-holiday { background: #fde8e8; color: #7f1d1d; }
+    td.day-event { background: #e6f4ea; color: #1b5e20; }
+    td.clickable-day { cursor: pointer; }
+    td.clickable-day:hover { outline: 2px solid blue; z-index: 1; }
+    #statusMsg, .status { margin-top: 0.6rem; font-size: 0.9rem; min-height: 1.2em; }
   </style>
 </head>
 <body>
+  <!-- top navigation bar visible across pages -->
   <div class="header">
-    <h2 style="margin: 0;">Attendance Sheet</h2>
-    <div class="header-actions">
-      <button id="calendarBtn" type="button" onclick="window.location.href='/calendar'">Calendar</button>
-      <button id="logoutBtn" class="logout-btn" type="button">Log Out</button>
+    <h2>Yearly Academic Calendar</h2>
+    <div class="nav-links">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+      <a href="/attendance">Attendance</a>
+      <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
     </div>
   </div>
 
-  <div id="deniedBox" class="denied" style="display: none;">
-    Access denied. Only teachers can view or update attendance.
+  <div class="subbar">
+    <div class="legend">
+      <div class="legend-item"><span class="swatch swatch-regular"></span> Regular Day</div>
+      <div class="legend-item"><span class="swatch swatch-holiday"></span> Holiday</div>
+      <div class="legend-item"><span class="swatch swatch-event"></span> Exam / Event</div>
+    </div>
+    <div class="year-controls">
+      <button type="button" class="secondary-btn" id="prevYearBtn">&lt; Prev</button>
+      <strong id="yearLabel"></strong>
+      <button type="button" class="secondary-btn" id="nextYearBtn">Next &gt;</button>
+    </div>
   </div>
 
-  <div id="sheetPanel" class="panel" style="display: none;">
-    <table id="attendanceTable"></table>
-    <div id="statusMsg" class="status"></div>
+  <!-- day editor panel shown for admin users -->
+  <div class="box" id="adminPanel" style="display: none;">
+    <h3 style="margin-top: 0; margin-bottom: 0.6rem;">Update Calendar Day (Admin)</h3>
+    <form id="dayForm" class="admin-grid">
+      <div>
+        <label for="calDate">Date (DD-MM-YYYY)</label>
+        <input type="text" id="calDate" placeholder="DD-MM-YYYY" pattern="\d{2}-\d{2}-\d{4}" required />
+      </div>
+      <div>
+        <label for="dayType">Day Type</label>
+        <select id="dayType">
+          <option value="regular">regular</option>
+          <option value="holiday">holiday</option>
+          <option value="event">event</option>
+        </select>
+      </div>
+      <div>
+        <label for="dayDesc">Description</label>
+        <input type="text" id="dayDesc" placeholder="e.g. Midterm or Holiday" />
+      </div>
+      <div>
+        <button type="submit">Save Day</button>
+      </div>
+    </form>
+    <div id="adminStatus" class="status"></div>
   </div>
+
+  <div id="monthsGrid" class="months-grid"></div>
+  <div id="statusMsg"></div>
 
   <script>
     const token = localStorage.getItem("token") || "";
 
+    // clear session token and return to login page
     document.getElementById("logoutBtn").addEventListener("click", () => {
       localStorage.removeItem("token");
       window.location.href = "/login";
     });
 
-    function parseJwtRole(jwt) {
+    // decode jwt payload to check user role
+    function parseJwtPayload(jwt) {
       try {
         const parts = jwt.split(".");
-        if (parts.length !== 3) return "";
-        const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-        return (payload.role || "").toLowerCase();
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
       } catch {
-        return "";
+        return {};
       }
     }
 
-    function getTodayDDMMYYYYInUTCPlus6() {
-      const shifted = new Date(Date.now() + 6 * 3600 * 1000);
-      const dd = String(shifted.getUTCDate()).padStart(2, "0");
-      const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-      const yyyy = shifted.getUTCFullYear();
-      return `${dd}-${mm}-${yyyy}`;
+    const payload = parseJwtPayload(token);
+    const isAdmin = (payload.role || "").toLowerCase() === "admin";
+    if (isAdmin) {
+      document.getElementById("adminPanel").style.display = "block";
     }
 
-    function formatDDMM(ddmmyyyy) {
-      const parts = ddmmyyyy.split("-");
-      return parts.length >= 2 ? `${parts[0]}-${parts[1]}` : ddmmyyyy;
-    }
+    const MONTH_NAMES = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ];
+    const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-    function formatSummaryText(count, total) {
-      const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-      return `${count} / ${total} (${pct}%)`;
-    }
-
-    const isTeacher = parseJwtRole(token) === "teacher";
-    const deniedBoxEl = document.getElementById("deniedBox");
-    const sheetPanelEl = document.getElementById("sheetPanel");
-    const tableEl = document.getElementById("attendanceTable");
+    let currentYear = new Date().getFullYear();
+    const yearLabelEl = document.getElementById("yearLabel");
+    const monthsGridEl = document.getElementById("monthsGrid");
     const statusMsgEl = document.getElementById("statusMsg");
 
-    if (!token || !isTeacher) {
-      deniedBoxEl.style.display = "block";
-    } else {
-      sheetPanelEl.style.display = "block";
-      loadAttendanceSheet();
+    function pad2(n) {
+      return String(n).padStart(2, "0");
     }
 
-    async function loadAttendanceSheet() {
+    function toISODate(year, monthIndex, day) {
+      return `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+    }
+
+    function toDDMMYYYYFromParts(year, monthIndex, day) {
+      return `${pad2(day)}-${pad2(monthIndex + 1)}-${year}`;
+    }
+
+    // normalize date strings from api responses into YYYY-MM-DD
+    function normalizeDateKey(raw) {
+      if (!raw) return "";
+      const str = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+        return str.slice(0, 10);
+      }
+      const ddmmyyyy = /^(\d{2})-(\d{2})-(\d{4})$/.exec(str);
+      if (ddmmyyyy) {
+        return `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
+      }
+      return str.slice(0, 10);
+    }
+
+    // map calendar dates to day type and description
+    function extractDayMap(apiData) {
+      const map = new Map();
+      const list = Array.isArray(apiData)
+        ? apiData
+        : (apiData.days || apiData.events || []);
+
+      for (const item of list) {
+        const key = normalizeDateKey(item.date || item.calendar_date || item.event_date);
+        if (!key) continue;
+        const dayType = item.type || item.day_type || (item.event_type === "holiday" ? "holiday" : item.event_type ? "event" : "regular");
+        const desc = item.day_description ?? item.description ?? item.title ?? "";
+        map.set(key, { day_type: dayType, day_description: desc });
+      }
+      return map;
+    }
+
+    // fetch events/days for all 12 months of the selected year
+    async function loadYearCalendar(year) {
+      yearLabelEl.textContent = year;
+      statusMsgEl.style.color = "#111";
+      statusMsgEl.textContent = "Loading calendar...";
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch("/api/attendance", { headers });
-      if (!res.ok) {
-        statusMsgEl.textContent = await res.text();
+      const dayMap = new Map();
+
+      try {
+        for (let m = 1; m <= 12; m++) {
+          const res = await fetch(`/api/calendar?year=${year}&month=${m}`, { headers });
+          if (!res.ok) {
+            if (res.status === 401) {
+              statusMsgEl.style.color = "red";
+              statusMsgEl.textContent = "Please log in to load calendar data.";
+              renderAllMonths(year, new Map());
+              return;
+            }
+            continue;
+          }
+          const data = await res.json();
+          const monthMap = extractDayMap(data);
+          for (const [k, v] of monthMap.entries()) {
+            dayMap.set(k, v);
+          }
+        }
+        statusMsgEl.textContent = "";
+      } catch {
+        statusMsgEl.style.color = "red";
+        statusMsgEl.textContent = "Could not load calendar from server.";
+      }
+
+      renderAllMonths(year, dayMap);
+    }
+
+    // render all 12 monthly tables for the given year
+    function renderAllMonths(year, dayMap) {
+      monthsGridEl.innerHTML = "";
+
+      for (let m = 0; m < 12; m++) {
+        const card = document.createElement("div");
+        card.className = "month-card";
+
+        const title = document.createElement("div");
+        title.className = "month-title";
+        title.textContent = `${MONTH_NAMES[m]} ${year}`;
+        card.appendChild(title);
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        for (const wd of WEEKDAYS) {
+          const th = document.createElement("th");
+          th.textContent = wd;
+          headRow.appendChild(th);
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        const firstDay = new Date(year, m, 1).getDay();
+        const daysInMonth = new Date(year, m + 1, 0).getDate();
+
+        let dayCounter = 1;
+        for (let row = 0; row < 6; row++) {
+          const tr = document.createElement("tr");
+          let hasDayInRow = false;
+
+          for (let col = 0; col < 7; col++) {
+            const td = document.createElement("td");
+            if ((row === 0 && col < firstDay) || dayCounter > daysInMonth) {
+              td.className = "empty-cell";
+            } else {
+              hasDayInRow = true;
+              const d = dayCounter;
+              const iso = toISODate(year, m, d);
+              const ddmmyyyy = toDDMMYYYYFromParts(year, m, d);
+              const info = dayMap.get(iso) || { day_type: "regular", day_description: "" };
+
+              td.classList.add(`day-${info.day_type}`);
+              if (info.day_description) {
+                td.title = `${ddmmyyyy}: ${info.day_description}`;
+              }
+
+              const numEl = document.createElement("div");
+              numEl.className = "day-num";
+              numEl.textContent = d;
+              td.appendChild(numEl);
+
+              if (info.day_description) {
+                const descEl = document.createElement("div");
+                descEl.className = "day-desc";
+                descEl.textContent = info.day_description;
+                td.appendChild(descEl);
+              }
+
+              if (isAdmin) {
+                td.classList.add("clickable-day");
+                td.addEventListener("click", () => {
+                  document.getElementById("calDate").value = ddmmyyyy;
+                  document.getElementById("dayType").value = info.day_type;
+                  document.getElementById("dayDesc").value = info.day_description;
+                });
+              }
+
+              dayCounter++;
+            }
+            tr.appendChild(td);
+          }
+
+          if (hasDayInRow) {
+            tbody.appendChild(tr);
+          }
+        }
+
+        table.appendChild(tbody);
+        card.appendChild(table);
+        monthsGridEl.appendChild(card);
+      }
+    }
+
+    // save day type and description using DD-MM-YYYY format for admins
+    document.getElementById("dayForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById("adminStatus");
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Saving...";
+
+      const dateVal = document.getElementById("calDate").value.trim();
+      const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(dateVal);
+      if (!match) {
+        statusEl.style.color = "red";
+        statusEl.textContent = "Date must be DD-MM-YYYY";
         return;
       }
 
-      const data = await res.json();
-      renderSheet(data.dates || [], data.students || [], data.records || []);
-    }
+      const typeVal = document.getElementById("dayType").value;
+      const descVal = document.getElementById("dayDesc").value.trim();
 
-    function renderSheet(dates, students, records) {
-      const todayStr = getTodayDDMMYYYYInUTCPlus6();
-      const visibleDates = dates.slice(-6);
-      const presentSet = new Set();
+      const res = await fetch("/api/calendar/day", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          date: dateVal,
+          type: typeVal,
+          day_description: descVal
+        })
+      });
 
-      for (const rec of records) {
-        if (rec.present) {
-          presentSet.add(`${rec.reg_no}|${rec.date}`);
-        }
+      if (!res.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
+        return;
       }
 
-      tableEl.innerHTML = "";
+      statusEl.textContent = `Saved ${dateVal} (${typeVal}).`;
+      currentYear = Number(match[3]) || currentYear;
+      loadYearCalendar(currentYear);
+    });
 
-      const thead = document.createElement("thead");
-      const headRow = document.createElement("tr");
+    document.getElementById("prevYearBtn").addEventListener("click", () => {
+      currentYear -= 1;
+      loadYearCalendar(currentYear);
+    });
 
-      const regTh = document.createElement("th");
-      regTh.className = "reg-col";
-      regTh.textContent = "Reg No";
-      headRow.appendChild(regTh);
+    document.getElementById("nextYearBtn").addEventListener("click", () => {
+      currentYear += 1;
+      loadYearCalendar(currentYear);
+    });
 
-      const nameTh = document.createElement("th");
-      nameTh.className = "name-col";
-      nameTh.textContent = "Student";
-      headRow.appendChild(nameTh);
-
-      for (const d of visibleDates) {
-        const isToday = d === todayStr;
-        const shortDate = formatDDMM(d);
-        const th = document.createElement("th");
-        if (isToday) {
-          th.classList.add("today-col");
-          th.innerHTML = `${shortDate}<br/><span style="font-size:0.75rem;font-weight:normal;">(Today)</span>`;
-        } else {
-          th.textContent = shortDate;
-        }
-        headRow.appendChild(th);
-      }
-
-      const totalTh = document.createElement("th");
-      totalTh.className = "summary-col";
-      totalTh.textContent = "Present / Total";
-      headRow.appendChild(totalTh);
-
-      thead.appendChild(headRow);
-      tableEl.appendChild(thead);
-
-      const tbody = document.createElement("tbody");
-      const totalDays = visibleDates.length;
-
-      for (const student of students) {
-        const tr = document.createElement("tr");
-
-        const regTd = document.createElement("td");
-        regTd.className = "reg-col";
-        regTd.textContent = student.reg_no;
-        tr.appendChild(regTd);
-
-        const nameTd = document.createElement("td");
-        nameTd.className = "name-col";
-        nameTd.textContent = student.full_name;
-        tr.appendChild(nameTd);
-
-        let presentCount = 0;
-        const rowCheckboxes = [];
-
-        for (const d of visibleDates) {
-          const isToday = d === todayStr;
-          const isChecked = presentSet.has(`${student.reg_no}|${d}`);
-          if (isChecked) presentCount += 1;
-
-          const td = document.createElement("td");
-          td.className = isToday ? "today-col" : "past-col";
-
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.checked = isChecked;
-          cb.disabled = !isToday;
-
-          if (isToday) {
-            cb.addEventListener("change", async () => {
-              cb.disabled = true;
-              statusMsgEl.textContent = "Saving...";
-
-              const res = await fetch("/api/attendance", {
-                method: "PUT",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(token ? { Authorization: `Bearer ${token}` } : {})
-                },
-                body: JSON.stringify({
-                  reg_no: student.reg_no,
-                  date: d,
-                  present: cb.checked
-                })
-              });
-
-              cb.disabled = false;
-
-              if (!res.ok) {
-                cb.checked = !cb.checked;
-                statusMsgEl.textContent = await res.text();
-                return;
-              }
-
-              const saved = await res.json();
-              updateSummary();
-              statusMsgEl.textContent = `Saved ${student.full_name} (${saved.date}): ${saved.present ? "Present" : "Absent"}`;
-            });
-          }
-
-          rowCheckboxes.push(cb);
-          td.appendChild(cb);
-          tr.appendChild(td);
-        }
-
-        const summaryTd = document.createElement("td");
-        summaryTd.className = "summary-col";
-
-        const updateSummary = () => {
-          const count = rowCheckboxes.reduce((acc, box) => acc + (box.checked ? 1 : 0), 0);
-          summaryTd.textContent = formatSummaryText(count, totalDays);
-        };
-
-        summaryTd.textContent = formatSummaryText(presentCount, totalDays);
-        tr.appendChild(summaryTd);
-
-        tbody.appendChild(tr);
-      }
-
-      tableEl.appendChild(tbody);
-    }
+    loadYearCalendar(currentYear);
   </script>
 </body>
 </html>

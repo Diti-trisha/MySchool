@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Notepad</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2 id="roomTitle">Private Notepad</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div id="deniedBox" class="denied is-hidden">
+    Access denied. Teachers only.
+  </div>
+
+  <div id="roomPanel" class="is-hidden">
+    <div class="notepad-layout">
+      <!-- Materials & Notes Section -->
+      <div class="box">
+        <h3 class="panel-heading">Notes &amp; Materials</h3>
+        <form id="noteForm">
+          <input type="hidden" id="noteId" />
+          <div class="field">
+            <label for="noteTitle">Title</label>
+            <input type="text" id="noteTitle" required />
+          </div>
+          <div class="field">
+            <label for="materialLink">Material Link (optional)</label>
+            <input type="url" id="materialLink" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label for="noteContent">Notes / Lecture Points</label>
+            <textarea id="noteContent" rows="4" required></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="submit" id="saveNoteBtn">Save Note</button>
+            <button type="button" id="cancelNoteBtn" class="secondary-btn is-hidden">Cancel Edit</button>
+          </div>
+        </form>
+        <div id="noteStatus" class="status"></div>
+
+        <hr class="section-divider" />
+        <div id="notesList">Loading...</div>
+      </div>
+
+      <!-- Reminders Section -->
+      <div class="box">
+        <h3 class="panel-heading">Reminders</h3>
+        <form id="reminderForm">
+          <div class="field">
+            <label for="reminderTitle">Reminder</label>
+            <input type="text" id="reminderTitle" required />
+          </div>
+          <div class="field">
+            <label for="reminderAt">Date &amp; Time</label>
+            <input type="datetime-local" id="reminderAt" required />
+          </div>
+          <button type="submit">Add Reminder</button>
+        </form>
+        <div id="reminderStatus" class="status"></div>
+
+        <hr class="section-divider" />
+        <div id="remindersList">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "").toLowerCase();
+    const regNo = payload.reg_no || "";
+
+    if (regNo) {
+      document.getElementById("roomTitle").textContent = `Private Room #${regNo}`;
+    }
+
+    let notesCache = [];
+
+    const noteIdEl = document.getElementById("noteId");
+    const noteTitleEl = document.getElementById("noteTitle");
+    const materialLinkEl = document.getElementById("materialLink");
+    const noteContentEl = document.getElementById("noteContent");
+    const saveNoteBtn = document.getElementById("saveNoteBtn");
+    const cancelNoteBtn = document.getElementById("cancelNoteBtn");
+    const noteStatusEl = document.getElementById("noteStatus");
+    const notesListEl = document.getElementById("notesList");
+
+    const reminderTitleEl = document.getElementById("reminderTitle");
+    const reminderAtEl = document.getElementById("reminderAt");
+    const reminderStatusEl = document.getElementById("reminderStatus");
+    const remindersListEl = document.getElementById("remindersList");
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function safeHref(url) {
+      const trimmed = String(url || "").trim();
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      return "";
+    }
+
+    function resetNoteForm() {
+      noteIdEl.value = "";
+      noteTitleEl.value = "";
+      materialLinkEl.value = "";
+      noteContentEl.value = "";
+      saveNoteBtn.textContent = "Save Note";
+      cancelNoteBtn.classList.add("is-hidden");
+    }
+
+    cancelNoteBtn.addEventListener("click", resetNoteForm);
+
+    window.editNote = (id) => {
+      const n = notesCache.find((item) => item.id === id);
+      if (!n) return;
+      noteIdEl.value = String(n.id);
+      noteTitleEl.value = n.title;
+      materialLinkEl.value = n.material_link || "";
+      noteContentEl.value = n.content;
+      saveNoteBtn.textContent = "Update Note";
+      cancelNoteBtn.classList.remove("is-hidden");
+    };
+
+    window.deleteNote = async (id) => {
+      noteStatusEl.style.color = "#111";
+      noteStatusEl.textContent = "Deleting...";
+      const res = await fetch(`/api/notepad/notes?id=${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        noteStatusEl.style.color = "red";
+        noteStatusEl.textContent = await res.text();
+        return;
+      }
+      if (noteIdEl.value === String(id)) resetNoteForm();
+      noteStatusEl.textContent = "Deleted.";
+      loadNotes();
+    };
+
+    async function loadNotes() {
+      const res = await fetch("/api/notepad/notes", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        notesListEl.textContent = await res.text();
+        return;
+      }
+      notesCache = (await res.json()) || [];
+      if (!notesCache.length) {
+        notesListEl.textContent = "No notes saved yet.";
+        return;
+      }
+      notesListEl.innerHTML = notesCache.map((n) => {
+        const href = safeHref(n.material_link);
+        return `
+          <div class="card">
+            <div class="card-title">${escapeHtml(n.title)}</div>
+            <div class="note-body">${escapeHtml(n.content)}</div>
+            ${href ? `<div class="note-link"><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a></div>` : ""}
+            <div class="row-actions" style="margin-top: 0.5rem;">
+              <button type="button" class="secondary-btn" onclick="editNote(${n.id})">Edit</button>
+              <button type="button" class="danger-btn" onclick="deleteNote(${n.id})">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("noteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      noteStatusEl.style.color = "#111";
+      noteStatusEl.textContent = "Saving...";
+
+      const editingId = Number(noteIdEl.value || 0);
+      const res = await fetch("/api/notepad/notes", {
+        method: editingId ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          id: editingId,
+          title: noteTitleEl.value.trim(),
+          material_link: materialLinkEl.value.trim(),
+          content: noteContentEl.value.trim()
+        })
+      });
+
+      if (!res.ok) {
+        noteStatusEl.style.color = "red";
+        noteStatusEl.textContent = await res.text();
+        return;
+      }
+
+      noteStatusEl.textContent = editingId ? "Updated." : "Saved.";
+      resetNoteForm();
+      loadNotes();
+    });
+
+    function formatReminderTime(isoStr) {
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return isoStr;
+      return dt.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", hour12: true });
+    }
+
+    window.toggleReminder = async (id, isDone) => {
+      const res = await fetch("/api/notepad/reminders", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ id, is_done: isDone })
+      });
+      if (res.ok) {
+        loadReminders();
+      }
+    };
+
+    window.deleteReminder = async (id) => {
+      const res = await fetch(`/api/notepad/reminders?id=${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        loadReminders();
+      }
+    };
+
+    async function loadReminders() {
+      const res = await fetch("/api/notepad/reminders", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        remindersListEl.textContent = await res.text();
+        return;
+      }
+      const items = (await res.json()) || [];
+      if (!items.length) {
+        remindersListEl.textContent = "No reminders set.";
+        return;
+      }
+
+      const now = Date.now();
+      remindersListEl.innerHTML = items.map((r) => {
+        const isDue = !r.is_done && new Date(r.remind_at).getTime() <= now;
+        return `
+          <div class="card ${r.is_done ? "reminder-done" : isDue ? "reminder-due" : ""}">
+            <div class="reminder-row">
+              <label class="reminder-check">
+                <input type="checkbox" ${r.is_done ? "checked" : ""} onchange="toggleReminder(${r.id}, this.checked)" />
+                <span>${escapeHtml(r.title)}</span>
+              </label>
+              <button type="button" class="danger-btn" onclick="deleteReminder(${r.id})">Delete</button>
+            </div>
+            <div class="card-meta">${escapeHtml(formatReminderTime(r.remind_at))}${isDue ? " • Due" : ""}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("reminderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      reminderStatusEl.style.color = "#111";
+      reminderStatusEl.textContent = "Saving...";
+
+      const res = await fetch("/api/notepad/reminders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: reminderTitleEl.value.trim(),
+          remind_at: reminderAtEl.value
+        })
+      });
+
+      if (!res.ok) {
+        reminderStatusEl.style.color = "red";
+        reminderStatusEl.textContent = await res.text();
+        return;
+      }
+
+      e.target.reset();
+      reminderStatusEl.textContent = "Reminder added.";
+      loadReminders();
+    });
+
+    if (role !== "teacher") {
+      document.getElementById("deniedBox").classList.remove("is-hidden");
+    } else {
+      document.getElementById("roomPanel").classList.remove("is-hidden");
+      loadNotes();
+      loadReminders();
+    }
+  </script>
+</body>
+</html>

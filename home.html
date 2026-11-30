@@ -46,7 +46,10 @@
       { href: "/calendar", label: "Calendar" },
       { href: "/routine", label: "Routine" }
     ];
-    if (role === "teacher") routes.push({ href: "/attendance", label: "Attendance" });
+    if (role === "teacher") {
+      routes.push({ href: "/attendance", label: "Attendance" });
+      routes.push({ href: "/notepad", label: "Notepad" });
+    }
     if (role === "admin") routes.push({ href: "/management", label: "Management" });
     routes.push(
       { href: "/notices", label: "Notices" },

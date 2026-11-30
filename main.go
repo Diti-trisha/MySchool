@@ -34,6 +34,7 @@ func main() {
 	attendanceHandler := NewAttendanceHandler(DB)
 	routineHandler := NewRoutineHandler(DB)
 	qnaHandler := NewQnaHandler(DB, userRepo)
+	notepadHandler := NewNotepadHandler(DB)
 
 	// serve css
 	http.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +55,7 @@ func main() {
 	http.HandleFunc("/management", serveHTML("management.html"))
 	http.HandleFunc("/notices", serveHTML("notices.html"))
 	http.HandleFunc("/qna", serveHTML("qna.html"))
+	http.HandleFunc("/notepad", serveHTML("notepad.html"))
 
 	// auth endpoints
 	http.HandleFunc("/api/register", authHandler.Register)
@@ -129,6 +131,36 @@ func main() {
 			qnaHandler.AskQuestion(w, r)
 		case http.MethodPut:
 			qnaHandler.AnswerQuestion(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
+	http.HandleFunc("/api/notepad/notes", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			notepadHandler.ListNotes(w, r)
+		case http.MethodPost:
+			notepadHandler.CreateNote(w, r)
+		case http.MethodPut:
+			notepadHandler.UpdateNote(w, r)
+		case http.MethodDelete:
+			notepadHandler.DeleteNote(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
+	http.HandleFunc("/api/notepad/reminders", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			notepadHandler.ListReminders(w, r)
+		case http.MethodPost:
+			notepadHandler.CreateReminder(w, r)
+		case http.MethodPut:
+			notepadHandler.ToggleReminder(w, r)
+		case http.MethodDelete:
+			notepadHandler.DeleteReminder(w, r)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

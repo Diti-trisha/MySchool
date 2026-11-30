@@ -51,3 +51,25 @@ CREATE TABLE IF NOT EXISTS routine_slots (
     teacher VARCHAR(100) NOT NULL DEFAULT '',
     classroom VARCHAR(60) NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS teacher_notes (
+    id BIGSERIAL PRIMARY KEY,
+    teacher_reg_no BIGINT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    material_link TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_teacher_notes_teacher ON teacher_notes(teacher_reg_no, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS teacher_reminders (
+    id BIGSERIAL PRIMARY KEY,
+    teacher_reg_no BIGINT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    remind_at TIMESTAMPTZ NOT NULL,
+    is_done BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_teacher_reminders_teacher ON teacher_reminders(teacher_reg_no, is_done, remind_at ASC);

@@ -83,3 +83,19 @@ input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.55; accent-col
 /* profile.html */
 .row { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
 .row:last-child { border-bottom: none; }
+
+/* notepad.html */
+.is-hidden { display: none; }
+.panel-heading { margin-top: 0; margin-bottom: 0.6rem; }
+.form-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.row-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.card-title { font-weight: bold; margin: 0.25rem 0; }
+.card-meta { font-size: 0.85rem; color: #555; }
+.notepad-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }
+.section-divider { border: none; border-top: 1px solid #eee; margin: 1rem 0; }
+.note-body { white-space: pre-wrap; margin: 0.35rem 0; }
+.note-link { margin-top: 0.25rem; word-break: break-all; }
+.reminder-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.reminder-check { display: flex; align-items: center; gap: 0.5rem; margin: 0; cursor: pointer; }
+.reminder-done { opacity: 0.65; }
+.reminder-due { border-color: #e06c6c; background: #fde8e8; }

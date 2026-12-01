@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notifications</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>Notifications</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box">
+    <div id="notifList">Loading...</div>
+    <div id="statusMsg"></div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    const listEl = document.getElementById("notifList");
+    const statusEl = document.getElementById("statusMsg");
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatTimestamp(isoStr) {
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return isoStr || "";
+      return dt.toLocaleString("en-GB", {
+        timeZone: "Asia/Dhaka",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      });
+    }
+
+    async function loadNotifications() {
+      statusEl.style.color = "#111";
+      statusEl.textContent = "";
+      try {
+        const res = await fetch("/api/notifications", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          listEl.textContent = "";
+          statusEl.style.color = "red";
+          statusEl.textContent = await res.text();
+          return;
+        }
+        const items = (await res.json()) || [];
+        if (!items.length) {
+          listEl.textContent = "No notifications.";
+          return;
+        }
+        listEl.innerHTML = items.map((n) => `
+          <div class="card">
+            <div class="card-meta notif-header">
+              <strong>${escapeHtml(n.kind)}</strong>
+              <span>${escapeHtml(formatTimestamp(n.created_at))}</span>
+            </div>
+            <div class="card-title">${escapeHtml(n.title)}</div>
+            <div class="notif-msg">${escapeHtml(n.message)}</div>
+          </div>
+        `).join("");
+      } catch {
+        listEl.textContent = "";
+        statusEl.style.color = "red";
+        statusEl.textContent = "Could not load notifications.";
+      }
+    }
+
+    loadNotifications();
+  </script>
+</body>
+</html>

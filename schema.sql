@@ -73,3 +73,15 @@ CREATE TABLE IF NOT EXISTS teacher_reminders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_teacher_reminders_teacher ON teacher_reminders(teacher_reg_no, is_done, remind_at ASC);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGSERIAL PRIMARY KEY,
+    recipient_reg_no BIGINT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,
+    kind TEXT NOT NULL, -- 'notice' | 'qna_question' | 'qna_reply' | 'reminder'
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_recipient_created
+    ON notifications(recipient_reg_no, created_at DESC, id DESC);

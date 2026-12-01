@@ -13,10 +13,15 @@ import (
 type QnaHandler struct {
 	db       *pgxpool.Pool
 	userRepo *UserRepository
+	notif    *NotificationService
 }
 
-func NewQnaHandler(db *pgxpool.Pool, userRepo *UserRepository) *QnaHandler {
-	return &QnaHandler{db: db, userRepo: userRepo}
+func NewQnaHandler(db *pgxpool.Pool, userRepo *UserRepository, notif *NotificationService) *QnaHandler {
+	return &QnaHandler{
+		db:       db,
+		userRepo: userRepo,
+		notif:    notif,
+	}
 }
 
 type QnAItem struct {
@@ -223,6 +228,10 @@ func (h *QnaHandler) AskQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.notif != nil {
+		_ = h.notif.NotifyAllTeachers(r.Context(), "qna_question", "New Question: "+req.Subject, req.Question)
+	}
+
 	w.WriteHeader(http.StatusCreated)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
@@ -266,6 +275,23 @@ func (h *QnaHandler) AnswerQuestion(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "Failed to save answer", http.StatusInternalServerError)
 		return
+	}
+
+	var studentRegNo int64
+	var subject string
+	err = h.db.QueryRow(context.Background(), `
+		UPDATE qna_questions
+		SET answer = $1, answered_by = $2, answered_at = NOW()
+		WHERE id = $3
+		RETURNING student_reg_no, subject
+	`, req.Answer, teacherRegNo, req.ID).Scan(&studentRegNo, &subject)
+	if err != nil {
+		http.Error(w, "Failed to save answer", http.StatusInternalServerError)
+		return
+	}
+
+	if h.notif != nil {
+		_ = h.notif.CreateForUser(r.Context(), studentRegNo, "qna_reply", "Q&A Reply: "+subject, req.Answer)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -336,6 +362,10 @@ func (h *QnaHandler) CreateNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.PostedBy = teacherRegNo
+
+	if h.notif != nil {
+		_ = h.notif.NotifyAllStudents(r.Context(), "notice", "New Notice: "+n.Title, n.Dept+": "+n.Message)
+	}
 
 	w.WriteHeader(http.StatusCreated)
 	w.Header().Set("Content-Type", "application/json")

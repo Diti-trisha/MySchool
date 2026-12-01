@@ -46,11 +46,15 @@ type ToggleReminderRequest struct {
 }
 
 type NotepadHandler struct {
-	db *pgxpool.Pool
+	db    *pgxpool.Pool
+	notif *NotificationService
 }
 
-func NewNotepadHandler(db *pgxpool.Pool) *NotepadHandler {
-	return &NotepadHandler{db: db}
+func NewNotepadHandler(db *pgxpool.Pool, notif *NotificationService) *NotepadHandler {
+	return &NotepadHandler{
+		db:    db,
+		notif: notif,
+	}
 }
 
 func requireTeacher(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -234,6 +238,10 @@ func (h *NotepadHandler) ListReminders(w http.ResponseWriter, r *http.Request) {
 	teacherRegNo, ok := requireTeacher(w, r)
 	if !ok {
 		return
+	}
+
+	if h.notif != nil {
+		_ = h.notif.ProcessDueReminders(r.Context(), teacherRegNo)
 	}
 
 	const q = `

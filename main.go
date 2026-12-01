@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"time"
 )
 
 // disable browser caching for html files
@@ -33,8 +35,11 @@ func main() {
 	calendarHandler := NewCalendarHandler(DB)
 	attendanceHandler := NewAttendanceHandler(DB)
 	routineHandler := NewRoutineHandler(DB)
-	qnaHandler := NewQnaHandler(DB, userRepo)
-	notepadHandler := NewNotepadHandler(DB)
+	notifService := NewNotificationService(DB)
+	qnaHandler := NewQnaHandler(DB, userRepo, notifService)
+	notepadHandler := NewNotepadHandler(DB, notifService)
+
+	notifService.StartReminderSweeper(context.Background(), 30*time.Second)
 
 	// serve css
 	http.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +61,7 @@ func main() {
 	http.HandleFunc("/notices", serveHTML("notices.html"))
 	http.HandleFunc("/qna", serveHTML("qna.html"))
 	http.HandleFunc("/notepad", serveHTML("notepad.html"))
+	http.HandleFunc("/notifications", serveHTML("notifications.html"))
 
 	// auth endpoints
 	http.HandleFunc("/api/register", authHandler.Register)
@@ -161,6 +167,17 @@ func main() {
 			notepadHandler.ToggleReminder(w, r)
 		case http.MethodDelete:
 			notepadHandler.DeleteReminder(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+
+	http.HandleFunc("/api/notifications", JWTMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			notifService.List(w, r)
+		case http.MethodDelete:
+			notifService.Delete(w, r)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

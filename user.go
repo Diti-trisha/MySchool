@@ -2,21 +2,19 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type User struct {
-	RegNo    int    `json:"reg_no"`
-	FullName string `json:"full_name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Dept     string `json:"dept"`
-	PhoneNo  string `json:"phone_no"`
-	Role     string `json:"role"`
+	RegNo     int    `json:"reg_no"`
+	FullName  string `json:"full_name"`
+	Email     string `json:"email"`
+	ClassName string `json:"class_name"`
+	Subjects  string `json:"subjects"`
+	PhoneNo   string `json:"phone_no"`
+	Password  string `json:"password,omitempty"`
+	Role      string `json:"role"`
 }
 
 type UserRepository struct {
@@ -27,54 +25,69 @@ func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
 
-// insert a new user into the database
 func (r *UserRepository) CreateUser(ctx context.Context, user *User) error {
 	if user.Role == "" {
 		user.Role = "student"
 	}
-
-	query := `
-		INSERT INTO users (reg_no, full_name, email, password, dept, phone_no, role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`
-	_, err := r.db.Exec(ctx, query,
-		user.RegNo,
-		user.FullName,
-		user.Email,
-		user.Password,
-		user.Dept,
-		user.PhoneNo,
-		user.Role,
-	)
-	if err != nil {
-		return fmt.Errorf("Failed to insert user: %v", err)
+	if user.Role != "student" {
+		user.ClassName = ""
 	}
-	return nil
+	if user.Role != "teacher" {
+		user.Subjects = ""
+	}
+
+	const q = `
+		INSERT INTO users (reg_no, full_name, email, class_name, subjects, phone_no, password, role)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`
+	_, err := r.db.Exec(ctx, q,
+		user.RegNo, user.FullName, user.Email,
+		user.ClassName, user.Subjects, user.PhoneNo, user.Password, user.Role,
+	)
+	return err
 }
 
-// fetch a user by their registration number
 func (r *UserRepository) GetUserByRegNo(ctx context.Context, regNo int) (*User, error) {
-	query := `
-		SELECT reg_no, full_name, email, password, dept, phone_no, role
-		FROM users WHERE reg_no = $1
+	const q = `
+		SELECT
+			reg_no,
+			full_name,
+			email,
+			COALESCE(class_name, ''),
+			COALESCE(subjects, ''),
+			COALESCE(phone_no, ''),
+			password,
+			role
+		FROM users
+		WHERE reg_no = $1
 	`
-	var user User
-	err := r.db.QueryRow(ctx, query, regNo).Scan(
-		&user.RegNo,
-		&user.FullName,
-		&user.Email,
-		&user.Password,
-		&user.Dept,
-		&user.PhoneNo,
-		&user.Role,
+	var u User
+	err := r.db.QueryRow(ctx, q, regNo).Scan(
+		&u.RegNo, &u.FullName, &u.Email,
+		&u.ClassName, &u.Subjects, &u.PhoneNo, &u.Password, &u.Role,
 	)
-
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("User with reg no %d not found", regNo)
-		}
-		return nil, fmt.Errorf("Failed to query user: %w", err)
+		return nil, err
+	}
+	return &u, nil
+}
+
+func (r *UserRepository) UpdateProfile(ctx context.Context, regNo int, email, phoneNo, hashedPassword string) error {
+	if hashedPassword != "" {
+		const q = `
+			UPDATE users
+			SET email = $1, phone_no = $2, password = $3
+			WHERE reg_no = $4
+		`
+		_, err := r.db.Exec(ctx, q, email, phoneNo, hashedPassword, regNo)
+		return err
 	}
 
-	return &user, nil
+	const q = `
+		UPDATE users
+		SET email = $1, phone_no = $2
+		WHERE reg_no = $3
+	`
+	_, err := r.db.Exec(ctx, q, email, phoneNo, regNo)
+	return err
 }

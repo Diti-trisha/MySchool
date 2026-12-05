@@ -7,16 +7,41 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-    <div style="display: flex; align-items: center; gap: 1rem;">
-      <h2 style="margin: 0;">Profile</h2>
-      <a href="/home">Home</a>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>Profile</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
     </div>
     <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
   </div>
 
-  <div class="box" id="profileBox">Loading...</div>
-  <div id="statusMsg"></div>
+  <div class="box">
+    <div id="profileBox">Loading...</div>
+  </div>
+
+  <div class="box">
+    <h3 class="panel-heading">Update Profile</h3>
+    <form id="profileForm">
+      <div class="field">
+        <label for="pEmail">Email</label>
+        <input type="email" id="pEmail" required />
+      </div>
+      <div class="field">
+        <label for="pPhone">Phone No</label>
+        <input type="text" id="pPhone" />
+      </div>
+      <div class="field">
+        <label for="pCurrentPassword">Current Password (required only to change password)</label>
+        <input type="password" id="pCurrentPassword" autocomplete="current-password" />
+      </div>
+      <div class="field">
+        <label for="pNewPassword">New Password (leave blank to keep current)</label>
+        <input type="password" id="pNewPassword" autocomplete="new-password" />
+      </div>
+      <button type="submit">Save Changes</button>
+    </form>
+    <div id="statusMsg" class="status"></div>
+  </div>
 
   <script>
     const token = localStorage.getItem("token") || "";
@@ -29,32 +54,87 @@
       window.location.href = "/login";
     });
 
-    async function loadProfile() {
-      const boxEl = document.getElementById("profileBox");
-      const statusEl = document.getElementById("statusMsg");
-      try {
-        const res = await fetch("/api/profile", {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (!res.ok) {
-          boxEl.textContent = "Failed to load profile.";
-          statusEl.style.color = "red";
-          statusEl.textContent = await res.text();
-          return;
-        }
-        const u = await res.json();
-        boxEl.innerHTML = `
-          <div class="row"><strong>Reg No</strong><span>${u.reg_no}</span></div>
-          <div class="row"><strong>Full Name</strong><span>${u.full_name}</span></div>
-          <div class="row"><strong>Email</strong><span>${u.email}</span></div>
-          <div class="row"><strong>Department</strong><span>${u.dept}</span></div>
-          <div class="row"><strong>Phone</strong><span>${u.phone_no || "-"}</span></div>
-          <div class="row"><strong>Role</strong><span>${u.role}</span></div>
-        `;
-      } catch {
-        boxEl.textContent = "Could not load profile.";
-      }
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
+
+    function sortSubjectsAsc(raw) {
+      return (raw || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+        .join(", ");
+    }
+
+    const statusEl = document.getElementById("statusMsg");
+    const emailInput = document.getElementById("pEmail");
+    const phoneInput = document.getElementById("pPhone");
+    const currentPassInput = document.getElementById("pCurrentPassword");
+    const newPassInput = document.getElementById("pNewPassword");
+
+    async function loadProfile() {
+      const box = document.getElementById("profileBox");
+      const res = await fetch("/api/profile", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        box.textContent = await res.text();
+        return;
+      }
+      const u = await res.json();
+      const role = (u.role || "student").toLowerCase();
+      const label = role === "teacher" ? "Subject" : "Class";
+      const value = role === "teacher" ? (sortSubjectsAsc(u.subjects) || "-") : (u.class_name || "-");
+
+      emailInput.value = u.email || "";
+      phoneInput.value = u.phone_no || "";
+
+      box.innerHTML = `
+        <div class="row"><strong>Registration No</strong><span>${escapeHtml(u.reg_no)}</span></div>
+        <div class="row"><strong>Full Name</strong><span>${escapeHtml(u.full_name)}</span></div>
+        <div class="row"><strong>Email</strong><span>${escapeHtml(u.email)}</span></div>
+        <div class="row"><strong>Role</strong><span>${escapeHtml(u.role)}</span></div>
+        <div class="row"><strong>${escapeHtml(label)}</strong><span>${escapeHtml(value)}</span></div>
+        <div class="row"><strong>Phone</strong><span>${escapeHtml(u.phone_no || "-")}</span></div>
+      `;
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Saving...";
+
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          email: emailInput.value.trim(),
+          phone_no: phoneInput.value.trim(),
+          current_password: currentPassInput.value,
+          new_password: newPassInput.value
+        })
+      });
+
+      if (!res.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
+        return;
+      }
+
+      currentPassInput.value = "";
+      newPassInput.value = "";
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Profile updated.";
+      await loadProfile();
+    });
 
     loadProfile();
   </script>

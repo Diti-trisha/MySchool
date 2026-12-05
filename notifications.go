@@ -30,12 +30,6 @@ func NewNotificationService(db *pgxpool.Pool) *NotificationService {
 	return &NotificationService{db: db}
 }
 
-func trimNotifications(ctx context.Context, execer interface {
-	Exec(context.Context, string, ...any) (any, error)
-}, recipientRegNo int64) {
-	// handled via helper below with *pgxpool.Pool or pgx.Tx
-}
-
 func (s *NotificationService) pruneUserNotifications(ctx context.Context, recipientRegNo int64) {
 	const q = `
 		DELETE FROM notifications
@@ -66,58 +60,76 @@ func (s *NotificationService) CreateForUser(ctx context.Context, recipientRegNo 
 	return nil
 }
 
-func (s *NotificationService) NotifyAllStudents(ctx context.Context, kind, title, message string) error {
-	rows, err := s.db.Query(ctx, `SELECT reg_no FROM users WHERE LOWER(role) = 'student'`)
+func (s *NotificationService) NotifyClassStudents(ctx context.Context, className, kind, title, message string) error {
+	rows, err := s.db.Query(ctx, `
+		SELECT reg_no
+		FROM users
+		WHERE LOWER(role) = 'student'
+		  AND LOWER(COALESCE(class_name, '')) = LOWER($1)
+	`, strings.TrimSpace(className))
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	var studentRegs []int64
+	var regs []int64
 	for rows.Next() {
 		var reg int64
 		if err := rows.Scan(&reg); err != nil {
 			return err
 		}
-		studentRegs = append(studentRegs, reg)
+		regs = append(regs, reg)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 
-	for _, reg := range studentRegs {
+	for _, reg := range regs {
 		_ = s.CreateForUser(ctx, reg, kind, title, message)
 	}
 	return nil
 }
 
-func (s *NotificationService) NotifyAllTeachers(ctx context.Context, kind, title, message string) error {
-	rows, err := s.db.Query(ctx, `SELECT reg_no FROM users WHERE LOWER(role) = 'teacher'`)
+func (s *NotificationService) NotifySubjectTeachers(ctx context.Context, subject, kind, title, message string) error {
+	target := strings.ToLower(strings.TrimSpace(subject))
+	if target == "" {
+		return nil
+	}
+
+	rows, err := s.db.Query(ctx, `
+		SELECT reg_no, COALESCE(subjects, '')
+		FROM users
+		WHERE LOWER(role) = 'teacher'
+	`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 
-	var teacherRegs []int64
+	var regs []int64
 	for rows.Next() {
 		var reg int64
-		if err := rows.Scan(&reg); err != nil {
+		var subjList string
+		if err := rows.Scan(&reg, &subjList); err != nil {
 			return err
 		}
-		teacherRegs = append(teacherRegs, reg)
+		for _, item := range strings.Split(subjList, ",") {
+			if strings.ToLower(strings.TrimSpace(item)) == target {
+				regs = append(regs, reg)
+				break
+			}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 
-	for _, reg := range teacherRegs {
+	for _, reg := range regs {
 		_ = s.CreateForUser(ctx, reg, kind, title, message)
 	}
 	return nil
 }
 
-// ProcessDueReminders finds reminders whose duration/time has ended, notifies the
-// owning teacher, and deletes the reminder so it no longer remains in reminders.
 func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTeacherRegNo int64) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -129,13 +141,12 @@ func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTea
 		ID           int64
 		TeacherRegNo int64
 		Title        string
-		RemindAt     time.Time
 	}
 
 	var due []dueItem
 	if filterTeacherRegNo > 0 {
 		rows, err := tx.Query(ctx, `
-			SELECT id, teacher_reg_no, title, remind_at
+			SELECT id, teacher_reg_no, title
 			FROM teacher_reminders
 			WHERE teacher_reg_no = $1 AND remind_at <= NOW()
 			ORDER BY remind_at ASC, id ASC
@@ -146,7 +157,7 @@ func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTea
 		}
 		for rows.Next() {
 			var d dueItem
-			if err := rows.Scan(&d.ID, &d.TeacherRegNo, &d.Title, &d.RemindAt); err != nil {
+			if err := rows.Scan(&d.ID, &d.TeacherRegNo, &d.Title); err != nil {
 				rows.Close()
 				return err
 			}
@@ -158,7 +169,7 @@ func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTea
 		}
 	} else {
 		rows, err := tx.Query(ctx, `
-			SELECT id, teacher_reg_no, title, remind_at
+			SELECT id, teacher_reg_no, title
 			FROM teacher_reminders
 			WHERE remind_at <= NOW()
 			ORDER BY remind_at ASC, id ASC
@@ -169,7 +180,7 @@ func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTea
 		}
 		for rows.Next() {
 			var d dueItem
-			if err := rows.Scan(&d.ID, &d.TeacherRegNo, &d.Title, &d.RemindAt); err != nil {
+			if err := rows.Scan(&d.ID, &d.TeacherRegNo, &d.Title); err != nil {
 				rows.Close()
 				return err
 			}
@@ -182,14 +193,12 @@ func (s *NotificationService) ProcessDueReminders(ctx context.Context, filterTea
 	}
 
 	for _, d := range due {
-		msg := d.Title
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO notifications (recipient_reg_no, kind, title, message, created_at)
 			VALUES ($1, 'reminder', 'Reminder Ended', $2, NOW())
-		`, d.TeacherRegNo, msg); err != nil {
+		`, d.TeacherRegNo, d.Title); err != nil {
 			return err
 		}
-
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM teacher_reminders
 			WHERE id = $1 AND teacher_reg_no = $2
@@ -236,7 +245,6 @@ func extractUserRegNo(r *http.Request) int64 {
 	}
 }
 
-// GET /api/notifications
 func (s *NotificationService) List(w http.ResponseWriter, r *http.Request) {
 	regNo := extractUserRegNo(r)
 	if regNo <= 0 {
@@ -279,7 +287,6 @@ func (s *NotificationService) List(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(list)
 }
 
-// DELETE /api/notifications?id=1 (optional single delete)
 func (s *NotificationService) Delete(w http.ResponseWriter, r *http.Request) {
 	regNo := extractUserRegNo(r)
 	if regNo <= 0 {

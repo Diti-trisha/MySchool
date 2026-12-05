@@ -3,37 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Management</title>
+  <title>User Management</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-    <div style="display: flex; align-items: center; gap: 1rem;">
-      <h2 style="margin: 0;">Management</h2>
-      <a href="/home">Home</a>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>User Management</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
     </div>
     <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
   </div>
 
-  <div id="deniedBox" class="denied" style="display: none;">
-    Access denied.
+  <div id="deniedBox" class="denied is-hidden">
+    Access denied. Admins only.
   </div>
 
-  <div id="managePanel" class="box" style="display: none;">
-    <table>
-      <thead>
-        <tr>
-          <th>Reg No</th>
-          <th>Full Name</th>
-          <th>Email</th>
-          <th>Department</th>
-          <th>Role</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="usersBody"></tbody>
-    </table>
-    <div id="statusMsg"></div>
+  <!-- Admin Subject Catalog Manager -->
+  <div class="box is-hidden" id="subjectCatalogBox">
+    <h3 class="panel-heading">Subjects</h3>
+    <form id="addSubjectForm" class="filter-bar">
+      <input type="text" id="newSubjectName" placeholder="New subject name" required />
+      <button type="submit">Add Subject</button>
+    </form>
+    <div id="subjectCatalogList" class="subj-list"></div>
+  </div>
+
+  <!-- Users & Teacher Subject Assignment -->
+  <div class="box is-hidden" id="mgmtBox">
+    <h3 class="panel-heading">Users</h3>
+    <div id="usersTableWrap">Loading...</div>
+    <div id="statusMsg" class="status"></div>
   </div>
 
   <script>
@@ -57,19 +57,49 @@
       }
     }
 
-    const payload = parseJwtPayload(token);
-    const isAdmin = (payload.role || "").toLowerCase() === "admin";
-    const statusEl = document.getElementById("statusMsg");
-
-    if (!isAdmin) {
-      document.getElementById("deniedBox").style.display = "block";
-    } else {
-      document.getElementById("managePanel").style.display = "block";
-      loadUsers();
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
-    async function loadUsers() {
-      const res = await fetch("/api/management", {
+    function sortSubjectsAsc(list) {
+      return [...list].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "").toLowerCase();
+    const statusEl = document.getElementById("statusMsg");
+    let catalogSubjects = [];
+
+    async function loadSubjectsCatalog() {
+      const res = await fetch("/api/subjects", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const rows = (await res.json()) || [];
+      catalogSubjects = sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+
+      const listEl = document.getElementById("subjectCatalogList");
+      if (!catalogSubjects.length) {
+        listEl.textContent = "No subjects added yet.";
+      } else {
+        listEl.innerHTML = catalogSubjects.map((subj) => `
+          <span class="subj-chip">
+            <span>${escapeHtml(subj)}</span>
+            <button type="button" class="danger-btn" onclick="removeSubject(${JSON.stringify(subj)})">Remove</button>
+          </span>
+        `).join("");
+      }
+    }
+
+    window.removeSubject = async (name) => {
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Removing subject...";
+      const res = await fetch(`/api/subjects?name=${encodeURIComponent(name)}`, {
+        method: "DELETE",
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
@@ -77,44 +107,153 @@
         statusEl.textContent = await res.text();
         return;
       }
-      const users = (await res.json()) || [];
-      document.getElementById("usersBody").innerHTML = users.map(u => `
-        <tr>
-          <td>${u.reg_no}</td>
-          <td>${u.full_name}</td>
-          <td>${u.email}</td>
-          <td>${u.dept}</td>
-          <td>
-            <select id="role-${u.reg_no}">
-              <option value="student" ${u.role === "student" ? "selected" : ""}>student</option>
-              <option value="teacher" ${u.role === "teacher" ? "selected" : ""}>teacher</option>
-              <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
-            </select>
-          </td>
-          <td><button type="button" onclick="updateRole(${u.reg_no})">Save</button></td>
-        </tr>
-      `).join("");
-    }
-
-    window.updateRole = async (regNo) => {
-      const newRole = document.getElementById(`role-${regNo}`).value;
       statusEl.style.color = "#111";
-      statusEl.textContent = "Saving...";
-      const r = await fetch("/api/management", {
+      statusEl.textContent = `Removed subject "${name}".`;
+      await loadSubjectsCatalog();
+      await loadUsers();
+    };
+
+    document.getElementById("addSubjectForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("newSubjectName");
+      const name = input.value.trim();
+      if (!name) return;
+
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Adding subject...";
+      const res = await fetch("/api/subjects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ name })
+      });
+      if (!res.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
+        return;
+      }
+      input.value = "";
+      statusEl.style.color = "#111";
+      statusEl.textContent = `Added subject "${name}".`;
+      await loadSubjectsCatalog();
+      await loadUsers();
+    });
+
+    window.saveUser = async (regNo) => {
+      const roleSelect = document.getElementById(`role-${regNo}`);
+      const nextRole = roleSelect.value;
+      const classSelect = document.getElementById(`class-${regNo}`);
+      const subjSelect = document.getElementById(`subj-${regNo}`);
+
+      const className = nextRole === "student" ? (classSelect ? classSelect.value : "") : "";
+      const subjects = nextRole === "teacher" ? (subjSelect ? subjSelect.value : "") : "";
+
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Updating...";
+
+      const res = await fetch("/api/management", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ reg_no: regNo, role: newRole })
+        body: JSON.stringify({
+          reg_no: regNo,
+          role: nextRole,
+          class_name: className,
+          subjects
+        })
       });
-      if (!r.ok) {
+
+      if (!res.ok) {
         statusEl.style.color = "red";
-        statusEl.textContent = await r.text();
+        statusEl.textContent = await res.text();
         return;
       }
-      statusEl.textContent = `Updated #${regNo} role to ${newRole}.`;
+
+      statusEl.style.color = "#111";
+      statusEl.textContent = `Updated user #${regNo}.`;
+      await loadUsers();
     };
+
+    function renderAssignmentControl(u) {
+      const uRole = (u.role || "student").toLowerCase();
+      if (uRole === "teacher") {
+        const assigned = sortSubjectsAsc((u.subjects || "").split(",").map((s) => s.trim()).filter(Boolean))[0] || "";
+        const options = ['<option value="">Select Subject</option>']
+          .concat(catalogSubjects.map((s) => `<option value="${escapeHtml(s)}" ${s.toLowerCase() === assigned.toLowerCase() ? "selected" : ""}>${escapeHtml(s)}</option>`));
+        return `<select id="subj-${u.reg_no}">${options.join("")}</select>`;
+      }
+      if (uRole === "student") {
+        const classes = ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"];
+        const options = ['<option value="">Select Class</option>']
+          .concat(classes.map((c) => `<option value="${c}" ${u.class_name === c ? "selected" : ""}>${c}</option>`));
+        return `<select id="class-${u.reg_no}">${options.join("")}</select>`;
+      }
+      return `<span>-</span>`;
+    }
+
+    async function loadUsers() {
+      const wrap = document.getElementById("usersTableWrap");
+      const res = await fetch("/api/management", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        wrap.textContent = await res.text();
+        return;
+      }
+      const users = (await res.json()) || [];
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Reg No</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Class / Subject</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${users.map((u) => {
+              const uRole = (u.role || "student").toLowerCase();
+              return `
+                <tr>
+                  <td>${escapeHtml(u.reg_no)}</td>
+                  <td>${escapeHtml(u.full_name)}</td>
+                  <td>${escapeHtml(u.email)}</td>
+                  <td>
+                    <select id="role-${u.reg_no}" onchange="saveUser(${u.reg_no})">
+                      <option value="student" ${uRole === "student" ? "selected" : ""}>student</option>
+                      <option value="teacher" ${uRole === "teacher" ? "selected" : ""}>teacher</option>
+                      <option value="admin" ${uRole === "admin" ? "selected" : ""}>admin</option>
+                    </select>
+                  </td>
+                  <td>${renderAssignmentControl(u)}</td>
+                  <td>
+                    <button type="button" onclick="saveUser(${u.reg_no})">Save</button>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    if (role !== "admin") {
+      document.getElementById("deniedBox").classList.remove("is-hidden");
+    } else {
+      document.getElementById("subjectCatalogBox").classList.remove("is-hidden");
+      document.getElementById("mgmtBox").classList.remove("is-hidden");
+      (async () => {
+        await loadSubjectsCatalog();
+        await loadUsers();
+      })();
+    }
   </script>
 </body>
 </html>

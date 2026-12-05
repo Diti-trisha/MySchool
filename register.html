@@ -7,47 +7,54 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="box">
-    <h2 style="margin-top: 0;">Register</h2>
+  <div class="box auth-box">
+    <h2 class="panel-heading">Register</h2>
     <form id="registerForm">
       <div class="field">
-        <label for="regNo">Registration Number</label>
-        <input type="number" id="regNo" name="reg_no" min="1" step="1" required />
+        <label for="regNo">Registration No</label>
+        <input type="number" id="regNo" required />
       </div>
       <div class="field">
         <label for="fullName">Full Name</label>
-        <input type="text" id="fullName" name="full_name" required />
+        <input type="text" id="fullName" required />
       </div>
       <div class="field">
         <label for="email">Email</label>
-        <input type="email" id="email" name="email" required />
+        <input type="email" id="email" required />
       </div>
       <div class="field">
-        <label for="dept">Department</label>
-        <input type="text" id="dept" name="dept" required />
+        <label for="className">Class</label>
+        <select id="className" required>
+          <option value="">Select Class</option>
+          <option value="Class 6">Class 6</option>
+          <option value="Class 7">Class 7</option>
+          <option value="Class 8">Class 8</option>
+          <option value="Class 9">Class 9</option>
+          <option value="Class 10">Class 10</option>
+        </select>
       </div>
       <div class="field">
-        <label for="phoneNo">Phone Number</label>
-        <input type="tel" id="phoneNo" name="phone_no" />
+        <label for="phoneNo">Phone No</label>
+        <input type="text" id="phoneNo" />
       </div>
       <div class="field">
         <label for="password">Password</label>
-        <input type="password" id="password" name="password" required />
+        <input type="password" id="password" required />
       </div>
       <button type="submit" class="full-btn">Register</button>
     </form>
-    <p id="statusMsg"></p>
-    <p style="margin-bottom: 0;"><a href="/login">Login</a></p>
+    <div id="statusMsg" class="status"></div>
+    <p class="panel-heading" style="margin-top: 0.75rem;">
+      Already have an account? <a href="/login">Log in</a>
+    </p>
   </div>
 
   <script>
-    const form = document.getElementById("registerForm");
-    const statusMsg = document.getElementById("statusMsg");
-
-    form.addEventListener("submit", async (e) => {
+    const statusEl = document.getElementById("statusMsg");
+    document.getElementById("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      statusMsg.style.color = "#111";
-      statusMsg.textContent = "";
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Registering...";
 
       const res = await fetch("/api/register", {
         method: "POST",
@@ -56,20 +63,23 @@
           reg_no: Number(document.getElementById("regNo").value),
           full_name: document.getElementById("fullName").value.trim(),
           email: document.getElementById("email").value.trim(),
-          dept: document.getElementById("dept").value.trim(),
+          class_name: document.getElementById("className").value.trim(),
           phone_no: document.getElementById("phoneNo").value.trim(),
           password: document.getElementById("password").value
         })
       });
 
-      const bodyText = await res.text();
       if (!res.ok) {
-        statusMsg.style.color = "red";
-        statusMsg.textContent = bodyText || "Registration failed.";
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
         return;
       }
 
-      window.location.href = "/login";
+      statusEl.style.color = "#111";
+      statusEl.textContent = "Registered. Redirecting to login...";
+      setTimeout(() => {
+        window.location.href = "/login";
+      }, 600);
     });
   </script>
 </body>

@@ -3,33 +3,93 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Q&A</title>
+  <title>Q&amp;A</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-    <div style="display: flex; align-items: center; gap: 1rem;">
-      <h2 style="margin: 0;">Q&A</h2>
-      <a href="/home">Home</a>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>Q&amp;A</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
     </div>
     <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
   </div>
 
-  <div class="box" id="askPanel" style="display: none;">
+  <!-- Student View: Single Subject Dropdown -->
+  <div class="box is-hidden" id="studentFilterBox">
+    <div class="filter-bar">
+      <label for="studentSubjectFilter" class="filter-label">Subject:</label>
+      <select id="studentSubjectFilter"></select>
+    </div>
+  </div>
+
+  <!-- Teacher View: Single Class Dropdown -->
+  <div class="box is-hidden" id="teacherClassBox">
+    <div class="filter-bar">
+      <label for="teacherClassFilter" class="filter-label">Class:</label>
+      <select id="teacherClassFilter">
+        <option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option>
+        <option value="Class 8">Class 8</option>
+        <option value="Class 9">Class 9</option>
+        <option value="Class 10">Class 10</option>
+      </select>
+      <span id="teacherQnaBadge" class="card-meta"></span>
+    </div>
+  </div>
+
+  <!-- Admin View -->
+  <div class="box is-hidden" id="adminFilterBox">
+    <div class="filter-bar">
+      <label for="adminSubjectFilter" class="filter-label">Subject:</label>
+      <select id="adminSubjectFilter"></select>
+      <label for="adminClassFilter" class="filter-label">Class:</label>
+      <select id="adminClassFilter">
+        <option value="">All Classes</option>
+        <option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option>
+        <option value="Class 8">Class 8</option>
+        <option value="Class 9">Class 9</option>
+        <option value="Class 10">Class 10</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Student Ask Question Box -->
+  <div class="box is-hidden" id="askPanel">
+    <h3 class="panel-heading">Ask a Question</h3>
     <form id="askForm">
       <div class="field">
         <label for="qSubject">Subject</label>
-        <input type="text" id="qSubject" required />
+        <select id="qSubject" required></select>
       </div>
       <div class="field">
-        <label for="qText">Question</label>
-        <textarea id="qText" rows="2" required></textarea>
+        <label for="qQuestion">Question</label>
+        <textarea id="qQuestion" rows="3" required></textarea>
       </div>
       <button type="submit">Submit Question</button>
     </form>
-    <div id="statusMsg"></div>
+    <div id="askStatus" class="status"></div>
   </div>
 
+  <!-- Teacher / Admin Reply Box -->
+  <div class="box is-hidden" id="replyPanel">
+    <h3 class="panel-heading">Reply to Question</h3>
+    <form id="replyForm">
+      <div class="field">
+        <label for="rQuestionSelect">Question</label>
+        <select id="rQuestionSelect" required></select>
+      </div>
+      <div class="field">
+        <label for="rAnswer">Answer / Update</label>
+        <textarea id="rAnswer" rows="3" required></textarea>
+      </div>
+      <button type="submit">Send Reply</button>
+    </form>
+    <div id="replyStatus" class="status"></div>
+  </div>
+
+  <!-- Q&A List Panel -->
   <div class="box">
     <div id="qnaList">Loading...</div>
   </div>
@@ -55,89 +115,253 @@
       }
     }
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function sortSubjectsAsc(list) {
+      return [...list].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    }
+
     const payload = parseJwtPayload(token);
     const role = (payload.role || "student").toLowerCase();
-    const canAnswer = role === "teacher" || role === "admin";
-    const statusEl = document.getElementById("statusMsg");
 
-    if (role === "student") {
-      document.getElementById("askPanel").style.display = "block";
-      document.getElementById("askForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        statusEl.style.color = "#111";
-        statusEl.textContent = "Submitting...";
-        const res = await fetch("/api/qna", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            subject: document.getElementById("qSubject").value.trim(),
-            question: document.getElementById("qText").value.trim()
-          })
-        });
-        if (!res.ok) {
-          statusEl.style.color = "red";
-          statusEl.textContent = await res.text();
-          return;
-        }
-        e.target.reset();
-        statusEl.textContent = "Submitted.";
-        loadQuestions();
+    const studentFilterBox = document.getElementById("studentFilterBox");
+    const studentSubjectFilter = document.getElementById("studentSubjectFilter");
+    const qSubjectEl = document.getElementById("qSubject");
+
+    const teacherClassBox = document.getElementById("teacherClassBox");
+    const teacherClassFilter = document.getElementById("teacherClassFilter");
+    const teacherQnaBadge = document.getElementById("teacherQnaBadge");
+
+    const adminFilterBox = document.getElementById("adminFilterBox");
+    const adminSubjectFilter = document.getElementById("adminSubjectFilter");
+    const adminClassFilter = document.getElementById("adminClassFilter");
+
+    const rQuestionSelectEl = document.getElementById("rQuestionSelect");
+
+    let questionsCache = [];
+
+    function fillSubjectOptions(selectEl, list, includeAll) {
+      const prev = selectEl.value;
+      const sorted = sortSubjectsAsc(list);
+      selectEl.innerHTML = "";
+      if (includeAll) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "All";
+        allOpt.textContent = "All Subjects";
+        selectEl.appendChild(allOpt);
+      } else {
+        const ph = document.createElement("option");
+        ph.value = "";
+        ph.textContent = "Select Subject";
+        selectEl.appendChild(ph);
+      }
+      sorted.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        selectEl.appendChild(opt);
       });
+      if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
+        selectEl.value = prev;
+      }
+    }
+
+    async function loadCatalogSubjects() {
+      const res = await fetch("/api/subjects", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return [];
+      const rows = (await res.json()) || [];
+      return sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+    }
+
+    function populateReplyDropdown(items) {
+      const prevId = rQuestionSelectEl.value;
+      rQuestionSelectEl.innerHTML = "";
+      if (!items.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No questions available";
+        rQuestionSelectEl.appendChild(opt);
+        return;
+      }
+      items.forEach((q) => {
+        const opt = document.createElement("option");
+        opt.value = String(q.id);
+        opt.textContent = `#${q.id} [${q.class_name} • ${q.subject}] ${q.student_name}: ${q.question.slice(0, 45)}`;
+        rQuestionSelectEl.appendChild(opt);
+      });
+      if (prevId && items.some((q) => String(q.id) === prevId)) {
+        rQuestionSelectEl.value = prevId;
+      }
+    }
+
+    async function initPage() {
+      const catalogSubjects = await loadCatalogSubjects();
+
+      if (role === "teacher") {
+        teacherClassBox.classList.remove("is-hidden");
+        document.getElementById("replyPanel").classList.remove("is-hidden");
+
+        const profRes = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (profRes.ok) {
+          const me = await profRes.json();
+          const list = sortSubjectsAsc((me.subjects || "").split(",").map((s) => s.trim()).filter(Boolean));
+          teacherQnaBadge.textContent = list.length ? `Subjects: ${list.join(", ")}` : "No subject assigned";
+        }
+
+        teacherClassFilter.addEventListener("change", () => loadQuestions());
+      } else if (role === "admin") {
+        adminFilterBox.classList.remove("is-hidden");
+        document.getElementById("replyPanel").classList.remove("is-hidden");
+        fillSubjectOptions(adminSubjectFilter, catalogSubjects, true);
+        adminSubjectFilter.addEventListener("change", () => loadQuestions());
+        adminClassFilter.addEventListener("change", () => loadQuestions());
+      } else {
+        studentFilterBox.classList.remove("is-hidden");
+        document.getElementById("askPanel").classList.remove("is-hidden");
+        fillSubjectOptions(studentSubjectFilter, catalogSubjects, true);
+        fillSubjectOptions(qSubjectEl, catalogSubjects, false);
+        if (catalogSubjects.length) {
+          qSubjectEl.value = catalogSubjects[0];
+        }
+
+        studentSubjectFilter.addEventListener("change", () => {
+          if (studentSubjectFilter.value !== "All") {
+            qSubjectEl.value = studentSubjectFilter.value;
+          }
+          loadQuestions();
+        });
+
+        document.getElementById("askForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const statusEl = document.getElementById("askStatus");
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Submitting...";
+
+          const res = await fetch("/api/qna", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              subject: qSubjectEl.value,
+              question: document.getElementById("qQuestion").value.trim()
+            })
+          });
+          if (!res.ok) {
+            statusEl.style.color = "red";
+            statusEl.textContent = await res.text();
+            return;
+          }
+          document.getElementById("qQuestion").value = "";
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Question submitted.";
+          loadQuestions();
+        });
+      }
+
+      if (role === "teacher" || role === "admin") {
+        document.getElementById("replyForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const statusEl = document.getElementById("replyStatus");
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Sending...";
+
+          const id = Number(rQuestionSelectEl.value || 0);
+          const selectedQ = questionsCache.find((item) => item.id === id);
+          const answer = document.getElementById("rAnswer").value.trim();
+
+          const res = await fetch("/api/qna", {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              id,
+              class_name: selectedQ ? selectedQ.class_name : teacherClassFilter.value,
+              answer
+            })
+          });
+          if (!res.ok) {
+            statusEl.style.color = "red";
+            statusEl.textContent = await res.text();
+            return;
+          }
+          document.getElementById("rAnswer").value = "";
+          statusEl.style.color = "#111";
+          statusEl.textContent = "Reply sent.";
+          loadQuestions();
+        });
+      }
+
+      await loadQuestions();
     }
 
     async function loadQuestions() {
-      const res = await fetch("/api/qna", {
+      const listEl = document.getElementById("qnaList");
+      const params = new URLSearchParams();
+
+      if (role === "teacher") {
+        if (teacherClassFilter.value) {
+          params.set("class_name", teacherClassFilter.value);
+        }
+      } else if (role === "admin") {
+        if (adminSubjectFilter.value && adminSubjectFilter.value !== "All") {
+          params.set("subject", adminSubjectFilter.value);
+        }
+        if (adminClassFilter.value) {
+          params.set("class_name", adminClassFilter.value);
+        }
+      } else {
+        if (studentSubjectFilter.value && studentSubjectFilter.value !== "All") {
+          params.set("subject", studentSubjectFilter.value);
+        }
+      }
+
+      const url = params.toString() ? `/api/qna?${params.toString()}` : "/api/qna";
+      const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      const listEl = document.getElementById("qnaList");
       if (!res.ok) {
         listEl.textContent = await res.text();
         return;
       }
-      const items = (await res.json()) || [];
-      if (!items.length) {
+
+      questionsCache = (await res.json()) || [];
+      if (role === "teacher" || role === "admin") {
+        populateReplyDropdown(questionsCache);
+      }
+
+      if (!questionsCache.length) {
         listEl.textContent = "No questions.";
         return;
       }
-      listEl.innerHTML = items.map(q => `
+
+      listEl.innerHTML = questionsCache.map(q => `
         <div class="card">
-          <div style="font-size: 0.85rem; color: #555;">
-            <strong>${q.subject}</strong> • ${q.student_name} (#${q.student_reg_no})
+          <div class="card-meta">
+            <strong>${escapeHtml(q.class_name)}</strong> • <strong>${escapeHtml(q.subject)}</strong> • ${escapeHtml(q.student_name)}
           </div>
-          <div style="margin: 0.35rem 0; font-weight: bold;">Q: ${q.question}</div>
-          <div style="margin-top: 0.35rem; color: ${q.answer ? "#111" : "#666"};">
-            <strong>A:</strong> ${q.answer || "Pending"}
+          <div class="card-title">${escapeHtml(q.question)}</div>
+          <div class="qna-answer">
+            ${q.answer ? `<strong>${escapeHtml(q.answered_by_name || "Reply")}:</strong> ${escapeHtml(q.answer)}` : "<em>Pending reply</em>"}
           </div>
-          ${canAnswer ? `
-            <div style="margin-top: 0.5rem; display: flex; gap: 0.4rem;">
-              <input type="text" id="ans-${q.id}" value="${q.answer.replace(/"/g, "&quot;")}" style="flex: 1;" />
-              <button type="button" onclick="submitAnswer(${q.id})">Save Reply</button>
-            </div>
-          ` : ""}
         </div>
       `).join("");
     }
 
-    window.submitAnswer = async (id) => {
-      const answer = document.getElementById(`ans-${id}`).value.trim();
-      if (!answer) return;
-      const res = await fetch("/api/qna", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ id, answer })
-      });
-      if (res.ok) {
-        loadQuestions();
-      }
-    };
-
-    loadQuestions();
+    initPage();
   </script>
 </body>
 </html>

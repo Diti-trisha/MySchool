@@ -7,34 +7,72 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="box" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-    <div style="display: flex; align-items: center; gap: 1rem;">
-      <h2 style="margin: 0;">Notices</h2>
-      <a href="/home">Home</a>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>Notices</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
     </div>
     <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
   </div>
 
-  <div class="box" id="postPanel" style="display: none;">
-    <h3 style="margin-top: 0;">Post Notice</h3>
-    <form id="noticeForm">
+  <!-- Student View: Single Subject Dropdown -->
+  <div class="box is-hidden" id="studentFilterBox">
+    <div class="filter-bar">
+      <label for="studentSubjectSelect" class="filter-label">Subject:</label>
+      <select id="studentSubjectSelect"></select>
+    </div>
+  </div>
+
+  <!-- Teacher View: Single Class Dropdown Above Post Box & Notices -->
+  <div class="box is-hidden" id="teacherClassBox">
+    <div class="filter-bar">
+      <label for="teacherClassSelect" class="filter-label">Class:</label>
+      <select id="teacherClassSelect">
+        <option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option>
+        <option value="Class 8">Class 8</option>
+        <option value="Class 9">Class 9</option>
+        <option value="Class 10">Class 10</option>
+      </select>
+      <span id="teacherSubjectBadge" class="card-meta"></span>
+    </div>
+  </div>
+
+  <!-- Teacher Post Notice Box -->
+  <div class="box is-hidden" id="teacherPostPanel">
+    <h3 class="panel-heading">Post Notice</h3>
+    <form id="teacherNoticeForm">
       <div class="field">
-        <label for="nDept">Department</label>
-        <input type="text" id="nDept" required />
+        <label for="tTitle">Title</label>
+        <input type="text" id="tTitle" required />
       </div>
       <div class="field">
-        <label for="nTitle">Title</label>
-        <input type="text" id="nTitle" required />
-      </div>
-      <div class="field">
-        <label for="nMessage">Message</label>
-        <textarea id="nMessage" rows="2" required></textarea>
+        <label for="tMessage">Message</label>
+        <textarea id="tMessage" rows="2" required></textarea>
       </div>
       <button type="submit">Post Notice</button>
     </form>
-    <div id="statusMsg"></div>
+    <div id="teacherStatusMsg" class="status"></div>
   </div>
 
+  <!-- Admin View -->
+  <div class="box is-hidden" id="adminControlsBox">
+    <div class="filter-bar">
+      <label for="adminSubjectSelect" class="filter-label">Subject:</label>
+      <select id="adminSubjectSelect"></select>
+      <label for="adminClassSelect" class="filter-label">Class:</label>
+      <select id="adminClassSelect">
+        <option value="">All Classes</option>
+        <option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option>
+        <option value="Class 8">Class 8</option>
+        <option value="Class 9">Class 9</option>
+        <option value="Class 10">Class 10</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Notices List Panel -->
   <div class="box">
     <div id="noticesList">Loading...</div>
   </div>
@@ -60,66 +98,178 @@
       }
     }
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function sortSubjectsAsc(list) {
+      return [...list].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    }
+
     const payload = parseJwtPayload(token);
     const role = (payload.role || "student").toLowerCase();
-    const canPost = role === "teacher" || role === "admin";
-    const statusEl = document.getElementById("statusMsg");
 
-    if (canPost) {
-      document.getElementById("postPanel").style.display = "block";
-      document.getElementById("noticeForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        statusEl.style.color = "#111";
-        statusEl.textContent = "Posting...";
-        const res = await fetch("/api/notices", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            dept: document.getElementById("nDept").value.trim(),
-            title: document.getElementById("nTitle").value.trim(),
-            message: document.getElementById("nMessage").value.trim()
-          })
-        });
-        if (!res.ok) {
-          statusEl.style.color = "red";
-          statusEl.textContent = await res.text();
-          return;
-        }
-        e.target.reset();
-        statusEl.textContent = "Posted.";
-        loadNotices();
+    const studentFilterBox = document.getElementById("studentFilterBox");
+    const studentSubjectSelect = document.getElementById("studentSubjectSelect");
+
+    const teacherClassBox = document.getElementById("teacherClassBox");
+    const teacherClassSelect = document.getElementById("teacherClassSelect");
+    const teacherSubjectBadge = document.getElementById("teacherSubjectBadge");
+    const teacherPostPanel = document.getElementById("teacherPostPanel");
+    const teacherNoticeForm = document.getElementById("teacherNoticeForm");
+    const teacherStatusMsg = document.getElementById("teacherStatusMsg");
+
+    const adminControlsBox = document.getElementById("adminControlsBox");
+    const adminSubjectSelect = document.getElementById("adminSubjectSelect");
+    const adminClassSelect = document.getElementById("adminClassSelect");
+
+    let catalogSubjects = [];
+    let teacherDesignatedSubject = "";
+
+    function fillSubjectSelect(selectEl, subjectsArr, includeAll) {
+      const prev = selectEl.value;
+      const sorted = sortSubjectsAsc(subjectsArr);
+      selectEl.innerHTML = "";
+      if (includeAll) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "All";
+        allOpt.textContent = "All Subjects";
+        selectEl.appendChild(allOpt);
+      }
+      sorted.forEach((subj) => {
+        const opt = document.createElement("option");
+        opt.value = subj;
+        opt.textContent = subj;
+        selectEl.appendChild(opt);
       });
+      if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
+        selectEl.value = prev;
+      }
+    }
+
+    async function loadCatalogSubjects() {
+      const res = await fetch("/api/subjects", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return [];
+      const rows = (await res.json()) || [];
+      return sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+    }
+
+    async function initPage() {
+      catalogSubjects = await loadCatalogSubjects();
+
+      if (role === "teacher") {
+        teacherClassBox.classList.remove("is-hidden");
+        teacherPostPanel.classList.remove("is-hidden");
+
+        const profRes = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (profRes.ok) {
+          const me = await profRes.json();
+          const list = sortSubjectsAsc((me.subjects || "").split(",").map((s) => s.trim()).filter(Boolean));
+          teacherDesignatedSubject = list[0] || "";
+        }
+        teacherSubjectBadge.textContent = teacherDesignatedSubject
+          ? `Subject: ${teacherDesignatedSubject}`
+          : "No subject assigned";
+
+        teacherClassSelect.addEventListener("change", () => loadNotices());
+        teacherNoticeForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          teacherStatusMsg.style.color = "#111";
+          teacherStatusMsg.textContent = "Posting...";
+          const targetClass = teacherClassSelect.value;
+
+          const res = await fetch("/api/notices", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              class_name: targetClass,
+              title: document.getElementById("tTitle").value.trim(),
+              message: document.getElementById("tMessage").value.trim()
+            })
+          });
+          if (!res.ok) {
+            teacherStatusMsg.style.color = "red";
+            teacherStatusMsg.textContent = await res.text();
+            return;
+          }
+          e.target.reset();
+          teacherStatusMsg.style.color = "#111";
+          teacherStatusMsg.textContent = `Posted to ${targetClass}.`;
+          loadNotices();
+        });
+      } else if (role === "admin") {
+        adminControlsBox.classList.remove("is-hidden");
+        fillSubjectSelect(adminSubjectSelect, catalogSubjects, true);
+        adminSubjectSelect.addEventListener("change", () => loadNotices());
+        adminClassSelect.addEventListener("change", () => loadNotices());
+      } else {
+        studentFilterBox.classList.remove("is-hidden");
+        fillSubjectSelect(studentSubjectSelect, catalogSubjects, true);
+        studentSubjectSelect.addEventListener("change", () => loadNotices());
+      }
+
+      await loadNotices();
     }
 
     async function loadNotices() {
-      const res = await fetch("/api/notices", {
+      const listEl = document.getElementById("noticesList");
+      const params = new URLSearchParams();
+
+      if (role === "teacher") {
+        if (teacherClassSelect.value) {
+          params.set("class_name", teacherClassSelect.value);
+        }
+      } else if (role === "admin") {
+        if (adminSubjectSelect.value && adminSubjectSelect.value !== "All") {
+          params.set("subject", adminSubjectSelect.value);
+        }
+        if (adminClassSelect.value) {
+          params.set("class_name", adminClassSelect.value);
+        }
+      } else {
+        if (studentSubjectSelect.value && studentSubjectSelect.value !== "All") {
+          params.set("subject", studentSubjectSelect.value);
+        }
+      }
+
+      const url = params.toString() ? `/api/notices?${params.toString()}` : "/api/notices";
+      const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      const listEl = document.getElementById("noticesList");
       if (!res.ok) {
         listEl.textContent = await res.text();
         return;
       }
+
       const items = (await res.json()) || [];
       if (!items.length) {
         listEl.textContent = "No notices.";
         return;
       }
+
       listEl.innerHTML = items.map(n => `
         <div class="card">
-          <div style="font-size: 0.85rem; color: #555;">
-            <strong>${n.dept}</strong> • #${n.posted_by}
+          <div class="card-meta">
+            <strong>${escapeHtml(n.class_name)}</strong> • <strong>${escapeHtml(n.subject)}</strong> • ${escapeHtml(n.posted_by_name)}
           </div>
-          <div style="font-weight: bold; margin: 0.25rem 0;">${n.title}</div>
-          <div>${n.message}</div>
+          <div class="card-title">${escapeHtml(n.title)}</div>
+          <div class="notice-msg">${escapeHtml(n.message)}</div>
         </div>
       `).join("");
     }
 
-    loadNotices();
+    initPage();
   </script>
 </body>
 </html>

@@ -1,6 +1,5 @@
 to do:
-    -> notifications
-
+    -> routine class-wise
 doing:
 
 done:
@@ -16,6 +15,9 @@ done:
     -> routine
     -> notice board
     -> teachers notepad
+    -> notifications
+    -> notice class-wise
+    -> profile edit
 
 
 

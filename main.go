@@ -45,6 +45,7 @@ func main() {
 		http.ServeFile(w, r, "style.css")
 	})
 
+	http.HandleFunc("/", serveHTML("./html/login.html"))
 	http.HandleFunc("/login", serveHTML("./html/login.html"))
 	http.HandleFunc("/register", serveHTML("./html/register.html"))
 

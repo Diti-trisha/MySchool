@@ -102,7 +102,7 @@ func (h *QnaHandler) DeleteSubject(w http.ResponseWriter, r *http.Request) {
 
 	cmd, err := h.db.Exec(r.Context(), `
 		DELETE FROM subjects_catalog
-		WHERE LOWER(name) = LOWER($1)
+		WHERE LOWER(TRIM(name)) = LOWER($1)
 	`, name)
 	if err != nil {
 		http.Error(w, "Failed to delete subject", http.StatusInternalServerError)
@@ -112,6 +112,12 @@ func (h *QnaHandler) DeleteSubject(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Subject not found", http.StatusNotFound)
 		return
 	}
+
+	_, _ = h.db.Exec(r.Context(), `
+		UPDATE users
+		SET subjects = ''
+		WHERE LOWER(TRIM(subjects)) = LOWER($1)
+	`, name)
 
 	w.WriteHeader(http.StatusNoContent)
 }

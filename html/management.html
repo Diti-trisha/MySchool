@@ -73,30 +73,15 @@
     const payload = parseJwtPayload(token);
     const role = (payload.role || "").toLowerCase();
     const statusEl = document.getElementById("statusMsg");
+    const subjectCatalogListEl = document.getElementById("subjectCatalogList");
     let catalogSubjects = [];
 
-    async function loadSubjectsCatalog() {
-      const res = await fetch("/api/subjects", {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!res.ok) return;
-      const rows = (await res.json()) || [];
-      catalogSubjects = sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+    subjectCatalogListEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-remove-subject]");
+      if (!btn) return;
+      const name = btn.getAttribute("data-remove-subject") || "";
+      if (!name) return;
 
-      const listEl = document.getElementById("subjectCatalogList");
-      if (!catalogSubjects.length) {
-        listEl.textContent = "No subjects added yet.";
-      } else {
-        listEl.innerHTML = catalogSubjects.map((subj) => `
-          <span class="subj-chip">
-            <span>${escapeHtml(subj)}</span>
-            <button type="button" class="danger-btn" onclick="removeSubject(${JSON.stringify(subj)})">Remove</button>
-          </span>
-        `).join("");
-      }
-    }
-
-    window.removeSubject = async (name) => {
       statusEl.style.color = "#111";
       statusEl.textContent = "Removing subject...";
       const res = await fetch(`/api/subjects?name=${encodeURIComponent(name)}`, {
@@ -112,7 +97,31 @@
       statusEl.textContent = `Removed subject "${name}".`;
       await loadSubjectsCatalog();
       await loadUsers();
-    };
+    });
+
+    async function loadSubjectsCatalog() {
+      const res = await fetch("/api/subjects", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        statusEl.style.color = "red";
+        statusEl.textContent = await res.text();
+        return;
+      }
+      const rows = (await res.json()) || [];
+      catalogSubjects = sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+
+      if (!catalogSubjects.length) {
+        subjectCatalogListEl.textContent = "No subjects added yet.";
+      } else {
+        subjectCatalogListEl.innerHTML = catalogSubjects.map((subj) => `
+          <span class="subj-chip">
+            <span>${escapeHtml(subj)}</span>
+            <button type="button" class="danger-btn" data-remove-subject="${escapeHtml(subj)}">Remove</button>
+          </span>
+        `).join("");
+      }
+    }
 
     document.getElementById("addSubjectForm").addEventListener("submit", async (e) => {
       e.preventDefault();

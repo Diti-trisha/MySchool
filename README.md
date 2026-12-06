@@ -15,6 +15,9 @@ A web application built with a Go backend (`net/http` + `pgx/v5` + PostgreSQL) a
 * **Profile**: Users can see their profile information, and update credentials like e-mail, phone number and password.
 
 <img width="1917" height="908" alt="image" src="https://github.com/user-attachments/assets/7cadfb06-2a95-48dd-a1d8-c75055be5c48" />
+<img width="1917" height="655" alt="image" src="https://github.com/user-attachments/assets/ec2a20fc-cb3f-4003-aefc-e64e35cade1b" />
+<img width="1917" height="902" alt="image" src="https://github.com/user-attachments/assets/fb423d1b-dd4e-4c78-be27-86a3477d256c" />
+<img width="1917" height="902" alt="image" src="https://github.com/user-attachments/assets/3ae04a46-6ac3-4b3c-8246-0fdb278e6ca5" />
 
 ## Setup & Run
 

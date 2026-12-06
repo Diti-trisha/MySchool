@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// stop caching for html files
 func serveHTML(filename string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
@@ -18,17 +19,20 @@ func serveHTML(filename string) http.HandlerFunc {
 }
 
 func main() {
+	// handle connection to database
 	if err := database.ConnectDB(); err != nil {
 		log.Fatalf("Database connection error: %v", err)
 	}
 	defer database.CloseDB()
 
+	// run intitial migration
 	if err := database.RunMigration("./database/schema.sql"); err != nil {
 		log.Fatalf("Migration error: %v", err)
 	}
 
 	db := database.DB
 
+	// handlers
 	userRepo := NewUserRepository(db)
 	authHandler := NewAuthHandler(userRepo)
 	calendarHandler := NewCalendarHandler(db)
@@ -38,17 +42,19 @@ func main() {
 	qnaHandler := NewQnaHandler(db, userRepo, notifService)
 	notepadHandler := NewNotepadHandler(db, notifService)
 
+	// start reminder checker
 	notifService.StartReminderSweeper(context.Background(), 30*time.Second)
 
+	// handle css file
 	http.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		http.ServeFile(w, r, "style.css")
 	})
 
+	// handle html files
 	http.HandleFunc("/", serveHTML("./html/login.html"))
 	http.HandleFunc("/login", serveHTML("./html/login.html"))
 	http.HandleFunc("/register", serveHTML("./html/register.html"))
-
 	http.HandleFunc("/home", serveHTML("./html/home.html"))
 	http.HandleFunc("/calendar", serveHTML("./html/calendar.html"))
 	http.HandleFunc("/attendance", serveHTML("./html/attendance.html"))
@@ -60,6 +66,7 @@ func main() {
 	http.HandleFunc("/notepad", serveHTML("./html/notepad.html"))
 	http.HandleFunc("/notifications", serveHTML("./html/notifications.html"))
 
+	// handle api endpoints
 	http.HandleFunc("/api/register", authHandler.Register)
 	http.HandleFunc("/api/login", authHandler.Login)
 

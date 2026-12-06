@@ -14,8 +14,7 @@ input, select, textarea { padding: 0.45rem; border: 1px solid #ccc; border-radiu
 select { padding: 0.4rem; }
 label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
 .field { margin-bottom: 0.75rem; }
-.field input, .field textarea, .admin-grid input, .admin-grid sele
-ct, .form-grid input, .form-grid select { width: 100%; }
+.field input, .field textarea, .admin-grid input, .admin-grid select, .form-grid input, .form-grid select { width: 100%; }
 .box { width: 100%; height: 100%; background: #dddddd; border: 1px solid #ccc; padding: 1rem; border-radius: 20px; margin-bottom: 1rem; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .topbar-left { display: flex; align-items: center; gap: 1rem; }

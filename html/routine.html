@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Routine</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="box topbar">
+    <div class="topbar-left">
+      <h2>Routine</h2>
+      <a href="/home" class="topbar-home-link">Home</a>
+    </div>
+    <button type="button" id="logoutBtn" class="secondary-btn">Log Out</button>
+  </div>
+
+  <div class="box" id="filterPanel">
+    <div class="filter-bar">
+      <label for="filterClass" id="filterClassLabel" class="filter-label">Class:</label>
+      <select id="filterClass">
+        <option value="Class 6">Class 6</option>
+        <option value="Class 7">Class 7</option>
+        <option value="Class 8">Class 8</option>
+        <option value="Class 9">Class 9</option>
+        <option value="Class 10">Class 10</option>
+      </select>
+
+      <label for="filterSubject" id="filterSubjectLabel" class="filter-label is-hidden">Subject:</label>
+      <select id="filterSubject" class="is-hidden"></select>
+      <span id="routineRoleInfo" class="card-meta"></span>
+    </div>
+  </div>
+
+  <div class="box is-hidden" id="adminPanel">
+    <h3 class="panel-heading">Manage Routine</h3>
+    <form id="routineForm">
+      <input type="hidden" id="slotId" />
+      <div class="form-grid">
+        <div>
+          <label for="slotClass">Class</label>
+          <select id="slotClass" required>
+            <option value="Class 6">Class 6</option>
+            <option value="Class 7">Class 7</option>
+            <option value="Class 8">Class 8</option>
+            <option value="Class 9">Class 9</option>
+            <option value="Class 10">Class 10</option>
+          </select>
+        </div>
+        <div>
+          <label for="slotSubject">Subject</label>
+          <select id="slotSubject" required></select>
+        </div>
+        <div>
+          <label for="slotOrder">Order</label>
+          <input type="number" id="slotOrder" min="1" step="1" value="1" required />
+        </div>
+        <div>
+          <label for="slotType">Type</label>
+          <select id="slotType">
+            <option value="class">class</option>
+            <option value="break">break</option>
+          </select>
+        </div>
+        <div>
+          <label for="startTime">Start Time</label>
+          <input type="text" id="startTime" required />
+        </div>
+        <div>
+          <label for="endTime">End Time</label>
+          <input type="text" id="endTime" required />
+        </div>
+        <div>
+          <label for="slotTitle">Title</label>
+          <input type="text" id="slotTitle" required />
+        </div>
+        <div>
+          <label for="slotTeacher">Teacher</label>
+          <input type="text" id="slotTeacher" />
+        </div>
+        <div>
+          <label for="slotRoom">Classroom</label>
+          <input type="text" id="slotRoom" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="saveSlotBtn">Add Slot</button>
+        <button type="button" id="cancelEditBtn" class="secondary-btn is-hidden">Cancel Edit</button>
+      </div>
+    </form>
+    <div id="adminStatus" class="status"></div>
+  </div>
+
+  <div class="box">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Class</th>
+          <th>Subject</th>
+          <th>Time</th>
+          <th>Type</th>
+          <th>Class / Break</th>
+          <th>Teacher</th>
+          <th>Classroom</th>
+          <th id="actionsHeader" class="is-hidden">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="routineBody"></tbody>
+    </table>
+    <div id="statusMsg" class="status"></div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem("token") || "";
+    if (!token) {
+      window.location.href = "/login";
+    }
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      localStorage.removeItem("token");
+      window.location.href = "/login";
+    });
+
+    function parseJwtPayload(jwt) {
+      try {
+        const parts = jwt.split(".");
+        if (parts.length !== 3) return {};
+        return JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch {
+        return {};
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function parseSubjectsList(raw) {
+      if (Array.isArray(raw)) {
+        return raw.map((s) => String(s || "").trim()).filter(Boolean);
+      }
+      if (!raw) return [];
+      return String(raw)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+
+    function sortSubjectsAsc(listOrRaw) {
+      return parseSubjectsList(listOrRaw).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" })
+      );
+    }
+
+    const payload = parseJwtPayload(token);
+    const role = (payload.role || "student").toLowerCase();
+    const isAdmin = role === "admin";
+
+    const filterClassLabelEl = document.getElementById("filterClassLabel");
+    const filterClassEl = document.getElementById("filterClass");
+    const filterSubjectLabelEl = document.getElementById("filterSubjectLabel");
+    const filterSubjectEl = document.getElementById("filterSubject");
+    const routineRoleInfoEl = document.getElementById("routineRoleInfo");
+
+    if (isAdmin) {
+      document.getElementById("adminPanel").classList.remove("is-hidden");
+      document.getElementById("actionsHeader").classList.remove("is-hidden");
+    }
+
+    let allSlots = [];
+    let catalogSubjects = [];
+
+    const routineBodyEl = document.getElementById("routineBody");
+    const statusMsgEl = document.getElementById("statusMsg");
+    const adminStatusEl = document.getElementById("adminStatus");
+
+    const slotIdEl = document.getElementById("slotId");
+    const slotClassEl = document.getElementById("slotClass");
+    const slotSubjectEl = document.getElementById("slotSubject");
+    const slotOrderEl = document.getElementById("slotOrder");
+    const slotTypeEl = document.getElementById("slotType");
+    const startTimeEl = document.getElementById("startTime");
+    const endTimeEl = document.getElementById("endTime");
+    const slotTitleEl = document.getElementById("slotTitle");
+    const slotTeacherEl = document.getElementById("slotTeacher");
+    const slotRoomEl = document.getElementById("slotRoom");
+    const saveSlotBtn = document.getElementById("saveSlotBtn");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+
+    function fillSubjectSelect(selectEl, list, includeAll) {
+      const prev = selectEl.value;
+      const sorted = sortSubjectsAsc(list);
+      selectEl.innerHTML = "";
+      if (includeAll) {
+        const allOpt = document.createElement("option");
+        allOpt.value = "All";
+        allOpt.textContent = "All Subjects";
+        selectEl.appendChild(allOpt);
+      } else {
+        const ph = document.createElement("option");
+        ph.value = "";
+        ph.textContent = "Select Subject";
+        selectEl.appendChild(ph);
+      }
+      sorted.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        selectEl.appendChild(opt);
+      });
+      if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
+        selectEl.value = prev;
+      }
+    }
+
+    function syncTypeFields() {
+      const isBreak = slotTypeEl.value === "break";
+      slotTeacherEl.disabled = isBreak;
+      slotRoomEl.disabled = isBreak;
+      slotSubjectEl.required = !isBreak;
+      if (isBreak) {
+        slotTeacherEl.value = "";
+        slotRoomEl.value = "";
+      }
+    }
+    slotTypeEl.addEventListener("change", syncTypeFields);
+
+    function resetForm() {
+      slotIdEl.value = "";
+      slotClassEl.value = filterClassEl.value || "Class 6";
+      if (catalogSubjects.length) {
+        slotSubjectEl.value = catalogSubjects[0];
+      } else {
+        slotSubjectEl.value = "";
+      }
+      slotOrderEl.value = String(allSlots.length + 1);
+      slotTypeEl.value = "class";
+      startTimeEl.value = "";
+      endTimeEl.value = "";
+      slotTitleEl.value = "";
+      slotTeacherEl.value = "";
+      slotRoomEl.value = "";
+      saveSlotBtn.textContent = "Add Slot";
+      cancelEditBtn.classList.add("is-hidden");
+      syncTypeFields();
+    }
+
+    cancelEditBtn.addEventListener("click", resetForm);
+
+    window.startEditSlot = (id) => {
+      const slot = allSlots.find((s) => s.id === id);
+      if (!slot) return;
+      slotIdEl.value = String(slot.id);
+      slotClassEl.value = slot.class_name || "Class 6";
+      if (slot.subject && !Array.from(slotSubjectEl.options).some((o) => o.value === slot.subject)) {
+        const opt = document.createElement("option");
+        opt.value = slot.subject;
+        opt.textContent = slot.subject;
+        slotSubjectEl.appendChild(opt);
+      }
+      slotSubjectEl.value = slot.subject || "";
+      slotOrderEl.value = String(slot.slot_order);
+      slotTypeEl.value = slot.slot_type;
+      syncTypeFields();
+      startTimeEl.value = slot.start_time;
+      endTimeEl.value = slot.end_time;
+      slotTitleEl.value = slot.title;
+      slotTeacherEl.value = slot.teacher || "";
+      slotRoomEl.value = slot.classroom || "";
+      saveSlotBtn.textContent = "Update Slot";
+      cancelEditBtn.classList.remove("is-hidden");
+      document.getElementById("adminPanel").scrollIntoView({ behavior: "smooth" });
+    };
+
+    window.deleteSlot = async (id) => {
+      adminStatusEl.style.color = "#111";
+      adminStatusEl.textContent = "Deleting...";
+      const res = await fetch(`/api/routine?id=${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        adminStatusEl.style.color = "red";
+        adminStatusEl.textContent = await res.text();
+        return;
+      }
+      if (slotIdEl.value === String(id)) {
+        resetForm();
+      }
+      adminStatusEl.textContent = "Slot deleted.";
+      await loadRoutine();
+    };
+
+    function renderRoutineTable() {
+      const colSpan = isAdmin ? 9 : 8;
+
+      if (!allSlots.length) {
+        routineBodyEl.innerHTML = `<tr><td colspan="${colSpan}">No slots.</td></tr>`;
+        return;
+      }
+
+      routineBodyEl.innerHTML = allSlots.map((slot) => {
+        const isBreak = slot.slot_type === "break";
+        const pillClass = isBreak ? "pill pill-break" : "pill pill-class";
+        const subjectText = isBreak ? "-" : escapeHtml(slot.subject || slot.title);
+        const teacherText = isBreak ? "-" : escapeHtml(slot.teacher || "-");
+        const roomText = isBreak ? "-" : escapeHtml(slot.classroom || "-");
+
+        return `
+          <tr class="${isBreak ? "break-row" : ""}">
+            <td>${escapeHtml(slot.slot_order)}</td>
+            <td>${escapeHtml(slot.class_name || "-")}</td>
+            <td>${subjectText}</td>
+            <td>${escapeHtml(slot.start_time)} - ${escapeHtml(slot.end_time)}</td>
+            <td><span class="${pillClass}">${escapeHtml(slot.slot_type)}</span></td>
+            <td><strong>${escapeHtml(slot.title)}</strong></td>
+            <td>${teacherText}</td>
+            <td>${roomText}</td>
+            ${isAdmin ? `
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="secondary-btn" onclick="startEditSlot(${slot.id})">Edit</button>
+                  <button type="button" class="danger-btn" onclick="deleteSlot(${slot.id})">Delete</button>
+                </div>
+              </td>
+            ` : ""}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadRoutine() {
+      statusMsgEl.style.color = "#111";
+      statusMsgEl.textContent = "Loading...";
+      try {
+        const params = new URLSearchParams();
+        if (role === "teacher" || isAdmin) {
+          if (filterClassEl.value) {
+            params.set("class_name", filterClassEl.value);
+          }
+        }
+        if (role === "student" || isAdmin) {
+          if (filterSubjectEl.value && filterSubjectEl.value !== "All") {
+            params.set("subject", filterSubjectEl.value);
+          }
+        }
+
+        const url = params.toString() ? `/api/routine?${params.toString()}` : "/api/routine";
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+          statusMsgEl.style.color = "red";
+          statusMsgEl.textContent = await res.text();
+          return;
+        }
+        const data = await res.json();
+        allSlots = data.slots || [];
+        statusMsgEl.textContent = "";
+        if (!slotIdEl.value) {
+          slotOrderEl.value = String(allSlots.length + 1);
+        }
+        renderRoutineTable();
+      } catch {
+        statusMsgEl.style.color = "red";
+        statusMsgEl.textContent = "Could not load routine.";
+      }
+    }
+
+    document.getElementById("routineForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      adminStatusEl.style.color = "#111";
+      adminStatusEl.textContent = "Saving...";
+
+      const editingId = Number(slotIdEl.value || 0);
+      const payloadBody = {
+        id: editingId,
+        class_name: slotClassEl.value,
+        subject: slotTypeEl.value === "break" ? "" : slotSubjectEl.value,
+        slot_order: Number(slotOrderEl.value),
+        slot_type: slotTypeEl.value,
+        start_time: startTimeEl.value.trim(),
+        end_time: endTimeEl.value.trim(),
+        title: slotTitleEl.value.trim(),
+        teacher: slotTeacherEl.value.trim(),
+        classroom: slotRoomEl.value.trim()
+      };
+
+      const res = await fetch("/api/routine", {
+        method: editingId ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(payloadBody)
+      });
+
+      if (!res.ok) {
+        adminStatusEl.style.color = "red";
+        adminStatusEl.textContent = await res.text();
+        return;
+      }
+
+      adminStatusEl.textContent = editingId ? "Updated." : "Added.";
+      resetForm();
+      await loadRoutine();
+    });
+
+    async function initRoutinePage() {
+      try {
+        const subjRes = await fetch("/api/subjects", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (subjRes.ok) {
+          const rows = (await subjRes.json()) || [];
+          catalogSubjects = sortSubjectsAsc(rows.map((r) => r.name).filter(Boolean));
+        }
+      } catch {
+        // ignore catalog error
+      }
+
+      fillSubjectSelect(slotSubjectEl, catalogSubjects, false);
+      if (catalogSubjects.length) {
+        slotSubjectEl.value = catalogSubjects[0];
+      }
+
+      if (role === "student") {
+        filterClassLabelEl.classList.add("is-hidden");
+        filterClassEl.classList.add("is-hidden");
+        filterSubjectLabelEl.classList.remove("is-hidden");
+        filterSubjectEl.classList.remove("is-hidden");
+        fillSubjectSelect(filterSubjectEl, catalogSubjects, true);
+
+        try {
+          const profRes = await fetch("/api/profile", {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (profRes.ok) {
+            const me = await profRes.json();
+            if (me.class_name) {
+              routineRoleInfoEl.textContent = `Class: ${me.class_name}`;
+            }
+          }
+        } catch {
+          // ignore profile fallback
+        }
+        filterSubjectEl.addEventListener("change", () => loadRoutine());
+      } else if (role === "teacher") {
+        filterClassEl.addEventListener("change", () => loadRoutine());
+        try {
+          const profRes = await fetch("/api/profile", {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (profRes.ok) {
+            const me = await profRes.json();
+            const list = sortSubjectsAsc(me.subjects);
+            routineRoleInfoEl.textContent = list.length ? `Subject: ${list[0]}` : "No subject assigned";
+          }
+        } catch {
+          // ignore profile fallback
+        }
+      } else {
+        filterSubjectLabelEl.classList.remove("is-hidden");
+        filterSubjectEl.classList.remove("is-hidden");
+        fillSubjectSelect(filterSubjectEl, catalogSubjects, true);
+        filterClassEl.addEventListener("change", () => {
+          if (!slotIdEl.value) {
+            slotClassEl.value = filterClassEl.value;
+          }
+          loadRoutine();
+        });
+        filterSubjectEl.addEventListener("change", () => loadRoutine());
+      }
+
+      syncTypeFields();
+      await loadRoutine();
+    }
+
+    initRoutinePage();
+  </script>
+</body>
+</html>

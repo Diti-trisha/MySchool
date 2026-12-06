@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"school-management/database"
 	"time"
 )
 
@@ -17,23 +18,25 @@ func serveHTML(filename string) http.HandlerFunc {
 }
 
 func main() {
-	if err := ConnectDB(); err != nil {
+	if err := database.ConnectDB(); err != nil {
 		log.Fatalf("Database connection error: %v", err)
 	}
-	defer CloseDB()
+	defer database.CloseDB()
 
-	if err := RunMigration("schema.sql"); err != nil {
+	if err := database.RunMigration("./database/schema.sql"); err != nil {
 		log.Fatalf("Migration error: %v", err)
 	}
 
-	userRepo := NewUserRepository(DB)
+	db := database.DB
+
+	userRepo := NewUserRepository(db)
 	authHandler := NewAuthHandler(userRepo)
-	calendarHandler := NewCalendarHandler(DB)
-	attendanceHandler := NewAttendanceHandler(DB)
-	routineHandler := NewRoutineHandler(DB)
-	notifService := NewNotificationService(DB)
-	qnaHandler := NewQnaHandler(DB, userRepo, notifService)
-	notepadHandler := NewNotepadHandler(DB, notifService)
+	calendarHandler := NewCalendarHandler(db)
+	attendanceHandler := NewAttendanceHandler(db)
+	routineHandler := NewRoutineHandler(db)
+	notifService := NewNotificationService(db)
+	qnaHandler := NewQnaHandler(db, userRepo, notifService)
+	notepadHandler := NewNotepadHandler(db, notifService)
 
 	notifService.StartReminderSweeper(context.Background(), 30*time.Second)
 
@@ -42,19 +45,19 @@ func main() {
 		http.ServeFile(w, r, "style.css")
 	})
 
-	http.HandleFunc("/login", serveHTML("login.html"))
-	http.HandleFunc("/register", serveHTML("register.html"))
+	http.HandleFunc("/login", serveHTML("./html/login.html"))
+	http.HandleFunc("/register", serveHTML("./html/register.html"))
 
-	http.HandleFunc("/home", serveHTML("home.html"))
-	http.HandleFunc("/calendar", serveHTML("calendar.html"))
-	http.HandleFunc("/attendance", serveHTML("attendance.html"))
-	http.HandleFunc("/routine", serveHTML("routine.html"))
-	http.HandleFunc("/profile", serveHTML("profile.html"))
-	http.HandleFunc("/management", serveHTML("management.html"))
-	http.HandleFunc("/notices", serveHTML("notices.html"))
-	http.HandleFunc("/qna", serveHTML("qna.html"))
-	http.HandleFunc("/notepad", serveHTML("notepad.html"))
-	http.HandleFunc("/notifications", serveHTML("notifications.html"))
+	http.HandleFunc("/home", serveHTML("./html/home.html"))
+	http.HandleFunc("/calendar", serveHTML("./html/calendar.html"))
+	http.HandleFunc("/attendance", serveHTML("./html/attendance.html"))
+	http.HandleFunc("/routine", serveHTML("./html/routine.html"))
+	http.HandleFunc("/profile", serveHTML("./html/profile.html"))
+	http.HandleFunc("/management", serveHTML("./html/management.html"))
+	http.HandleFunc("/notices", serveHTML("./html/notices.html"))
+	http.HandleFunc("/qna", serveHTML("./html/qna.html"))
+	http.HandleFunc("/notepad", serveHTML("./html/notepad.html"))
+	http.HandleFunc("/notifications", serveHTML("./html/notifications.html"))
 
 	http.HandleFunc("/api/register", authHandler.Register)
 	http.HandleFunc("/api/login", authHandler.Login)

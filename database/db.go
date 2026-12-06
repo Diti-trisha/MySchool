@@ -1,4 +1,4 @@
-package main
+package database
 
 import (
 	"context"
@@ -11,8 +11,9 @@ import (
 
 var DB *pgxpool.Pool
 
+// connect the server to the database server
 func ConnectDB() error {
-	// load .env file
+	// load .env file to os environment variables
 	_ = godotenv.Load()
 
 	// load db url from os environment variables
@@ -21,7 +22,7 @@ func ConnectDB() error {
 		return fmt.Errorf("DB_URL environment variable is not set.")
 	}
 
-	// connect to the database
+	// connect to the database url
 	var err error
 	DB, err = pgxpool.New(context.Background(), dbURL)
 	if err != nil {

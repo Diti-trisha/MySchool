@@ -1,16 +1,22 @@
 /* shared across all pages */
 * { box-sizing: border-box; }
-body { font-family: sans-serif; max-width: 1080px; margin: 2rem auto; padding: 0 1rem; background: #f5f5f5; color: #111; }
-button { padding: 0.45rem 0.8rem; background: blue; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-family: inherit; }
-button.secondary-btn { background: #fff; color: #111; border: 1px solid #ccc; }
+body { font-family: sans-serif; max-width: 1080px; margin: 2rem auto; padding: 0 1rem; background: #4f4a57; color: #111; }
+button { padding: 0.45rem 0.8rem; background: #6f6f6f; color: #fff; border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
+button:hover { padding: 0.45rem 0.8rem; background: #989898; color: #fff; border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
+button.secondary-btn { background: #ff4747; color: #ffffff; border: 1px solid #000000; border-radius: 12px; }
+button.secondary-btn:hover { background: #ff6060; color: #ffffff; border: 1px solid #000000; border-radius: 12px; }
+button.tertiary-btn { background: #ddd; color: #000; border: 1px solid #000000; border-radius: 12px; }
+button.tertiary-btn:hover { background: #fff; color: #000; border: 1px solid #000000; border-radius: 12px; }
 button.danger-btn { background: #fff; color: red; border: 1px solid #ccc; padding: 0.25rem 0.5rem; font-size: 0.8rem; }
-a { color: blue; text-decoration: none; font-size: 0.9rem; }
+a { color: #000000; font-size: 0.9rem; }
+a:hover { color: #5f5f5f; text-decoration: none; }
 input, select, textarea { padding: 0.45rem; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; background: #fff; color: #111; }
 select { padding: 0.4rem; }
 label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
 .field { margin-bottom: 0.75rem; }
-.field input, .field textarea, .admin-grid input, .admin-grid select, .form-grid input, .form-grid select { width: 100%; }
-.box { width: 100%; background: #fff; border: 1px solid #ccc; padding: 1rem; border-radius: 4px; margin-bottom: 1rem; }
+.field input, .field textarea, .admin-grid input, .admin-grid sele
+ct, .form-grid input, .form-grid select { width: 100%; }
+.box { width: 100%; height: 100%; background: #dddddd; border: 1px solid #ccc; padding: 1rem; border-radius: 20px; margin-bottom: 1rem; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .topbar-left { display: flex; align-items: center; gap: 1rem; }
 .topbar-left h2 { margin: 0; }
@@ -31,6 +37,7 @@ th { background: #fafafa; }
 .subj-chip { display: inline-flex; align-items: center; gap: 0.4rem; background: #fafafa; border: 1px solid #ccc; border-radius: 4px; padding: 0.3rem 0.5rem; font-size: 0.85rem; }
 
 /* login.html, register.html */
+.auth-wrapper { display: flex; justify-content: center; align-items: center; }
 .auth-box { max-width: 420px; }
 button.full-btn { width: 100%; padding: 0.5rem 0.8rem; }
 

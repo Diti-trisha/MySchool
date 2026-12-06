@@ -14,6 +14,34 @@ CREATE TABLE IF NOT EXISTS subjects_catalog (
     name TEXT UNIQUE NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS calendar_days (
+    calendar_date DATE PRIMARY KEY,
+    day_type TEXT NOT NULL DEFAULT 'regular',
+    day_description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS attendance (
+    reg_no INT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,
+    class_name TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    attendance_date DATE NOT NULL,
+    present BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (reg_no, subject, attendance_date)
+);
+
+CREATE TABLE IF NOT EXISTS routine_slots (
+    id SERIAL PRIMARY KEY,
+    class_name TEXT NOT NULL DEFAULT 'Class 6',
+    subject TEXT NOT NULL DEFAULT '',
+    slot_order INT NOT NULL DEFAULT 1,
+    slot_type TEXT NOT NULL DEFAULT 'class',
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    title TEXT NOT NULL,
+    teacher TEXT NOT NULL DEFAULT '',
+    classroom TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS qna_questions (
     id SERIAL PRIMARY KEY,
     student_reg_no INT NOT NULL REFERENCES users(reg_no) ON DELETE CASCADE,

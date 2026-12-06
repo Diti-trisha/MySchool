@@ -1,5 +1,4 @@
 to do:
-    -> routine class-wise
 doing:
 
 done:
@@ -18,6 +17,7 @@ done:
     -> notifications
     -> notice class-wise
     -> profile edit
+    -> routine class-wise
 
 
 
